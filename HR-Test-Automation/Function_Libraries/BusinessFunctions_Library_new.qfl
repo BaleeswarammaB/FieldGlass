@@ -1,0 +1,789 @@
+﻿Option Explicit
+'Give only the name of PROJECT FOLDER. Dont give absolute name
+'Private Const mPROJECT_FOLDER_NAME = "FIT_ACTMQ_SAP"
+Public gSAPURL_Server
+Dim m_sPrevious_LoggedIn_User
+
+gROOT_PATH = Get_ProjectFolder_Path()
+
+'Get_ProjectFolder_Path()
+
+Call Script_Initialization
+'****************************************************************************************************************************************************************************************************************************************
+Private Sub Script_Initialization
+	Dim sDate
+	
+	'gTestDataPath = gROOT_PATH
+	'print gTestDataPath 
+	'gLogFolderPath = gROOT_PATH & "Logs\"
+	gTestDataPath = GetTestDataPathValue(Environment.Value("TestDir"),3)
+	'gTestDataPath = GetPathValue(Environment.Value("TestDir"),3)& "TestData\RnO\"
+       gTestConfigPath =  GetPathValue(Environment.Value("TestDir"),3)& "TestConfig\"
+	gLogFolderPath =GetPathValue(Environment.Value("TestDir"),2)& "Logs\"
+	'print gTestDataPath
+	'Get the date in YYYYMMDD format.
+	sDate = datepart("yyyy", date) & Right("0" & datepart("m", date), 2) & Right("0" & datepart("d", date), 2) & "_" & Right("0" & DatePart("h", time), 2) & Right("0" & DatePart("n", time), 2)
+	gLogFolderPath = gLogFolderPath & sDate & "_" & Environment.Value("TestName") & "\"
+	 Call Create_NewFolder(gLogFolderPath)	'Create a new folder based on the current date.
+	 Reporter.ReportEvent micDone, "********* Log Folder Path **********", "The log folder to be looked into for this script execution is:" & vbcrlf & gLogFolderPath & vbcrlf & vbcrlf & _
+	 "QTP Test results path is:" & vbcrlf & Reporter.ReportPath
+        'To fetch ConfigValues
+	    Set configDict = CreateObject("Scripting.Dictionary")
+	    Call ReadConfigFile(gTestConfigPath&"\config.txt",configDict)
+	    Environment.Value("EnvName")=configDict("EnvName")
+	    Environment.Value("Region")=configDict("Region")
+	gDatasetLoginFile = "Login_Details.xls"
+	'gDatasetFileName = "Login_Details.xls"
+	'Call Import_Update_Dataset_App()	'import the dataset file "Main_DataSet.xls"
+
+	g_Execution_Keyword = "OTHER_TESTS"	'Initializing the value.
+End Sub
+
+'****************************************************************************************************************************************************************************************************************************************
+Public Sub DataTable_AssignValue(Byval sDataTable_FileName, Byval sSourceSheetName, Byval iRowNumber_DataSetSheet, Byval sColumnName, Byval sValue)
+''Author: 
+''Last Updated: 
+''Category:  Business Functions
+''Purpose: To assign a value under a column in the dataset (in current row) and to export the dataset sheet in order to save the same.
+''Return Value:  Nil
+''Arguments: sDataTable_FileName --> Dataset file name (not full path).;  sSourceSheetName --> Sheet name in which value need to be assigned.;  sColumnName --> Column under which the value need to be assigned;  sValue --> Value which need to be assigned.
+''Example Usage:  
+'''Following example assigns a value to the dataset column and export the same sheet to the specified dataset file.
+''Call DataTable_AssignValue("SM7_testData.xls", "Incident_Management", "DT_OUTPUT_INCIDENT_ID", "IM006677887")
+	Dim iLastCol, sFile_Path
+	
+	On Error Resume Next
+	If Left(Lcase(Trim(sDataTable_FileName)), 3) = "c:\" Then	'if the complete file path is specified
+			sFile_Path = sDataTable_FileName
+	Else
+			sFile_Path = gTestDataPath & sDataTable_FileName
+	end if
+
+	If iRowNumber_DataSetSheet <=0 Then
+			iRowNumber_DataSetSheet = DataTable.GetSheet(sSourceSheetName).GetCurrentRow
+	End if
+	err.clear
+	Reporter.Filter = rfDisableAll
+	DataTable.GetSheet(sSourceSheetName).SetCurrentRow iRowNumber_DataSetSheet
+	DataTable.Value(sColumnName, sSourceSheetName) = sValue
+	If  Err.Number = -2147220907 Then ' column does not exist
+			DataTable.ExportSheet sFile_Path, sSourceSheetName	'export the current data.
+			'now insert a column name in the first row of the excel file (not in dataset)...This method is introduced because, with the other method, columns of the dataset(first row in excel) used to get deleted after adding a column and exporting the same.
+			iLastCol = Datatable.GetSheet(sSourceSheetName).GetParameterCount
+			Call ExcelFileObject_WriteData(sFile_Path, sSourceSheetName, 1, iLastCol+1, sColumnName)	'Appending the column name at the end of the sheet.
+			'Now import the sheet.
+			DataTable.ImportSheet sFile_Path, sSourceSheetName, sSourceSheetName
+			DataTable.GetSheet(sSourceSheetName).SetCurrentRow iRowNumber_DataSetSheet
+			DataTable.Value(sColumnName, sSourceSheetName) = sValue
+	End If
+	Reporter.Filter = rfEnableAll
+
+	If err.Number <> 0 then
+			'''g_Flag_DoNot_Capture_Screenshot_InReportLog = True
+			'''ReportLog micWarning, "Error while writing to the dataset sheet " & sSourceSheetName, Err.Description
+	End If
+    DataTable.ExportSheet sFile_Path, sSourceSheetName
+End Sub
+
+'****************************************************************************************************************************************************************************************************************************************
+Public Sub DataTable_ImportSheets(Byval sSheetNames_To_Import )
+''Author: 
+''Last Updated: 
+''Category:  Business Functions
+''Purpose: To Import the specified dataset sheets to the test.  Note that, while importing the new dataset sheet, a new sheet will be added in the inline dataset.
+''Return Value:  Nil
+''Arguments: sSheetNames_To_Import --> Names of the sheets to be imported separated with a delimiter pipe symbol.
+''Example Usage:  
+''Call DataTable_ImportSheets("MasterExecution|Accounts_Location|Accounts_Billing")
+''Call DataTable_ImportSheets("MasterExecution")	'to import only the "MasterExecution" sheet.
+	Dim sFileName, sSheetName
+	Dim iSheets, iK, iArr, iSheet_Index
+	Dim arr_SheetsToImport
+	Dim arr_AlreadyExistingSheets, arr_ActiveRow_ExistingSheets
+
+	On Error Resume Next
+	'Get the current active row in all the existing sheets.
+	iSheets = DataTable.GetSheetCount
+	ReDim arr_AlreadyExistingSheets(iSheets-1)
+	ReDim arr_ActiveRow_ExistingSheets(iSheets-1)
+	For iSheet_Index = 1 to iSheets
+			arr_AlreadyExistingSheets(iSheet_Index-1) = DataTable.GetSheet(iSheet_Index).Name
+			arr_ActiveRow_ExistingSheets(iSheet_Index-1) = DataTable.GetSheet(iSheet_Index).GetCurrentRow
+	Next
+      If Instr(sSheetNames_To_Import,"Login")>0 Then        
+        sFileName = gTestConfigPath & gDatasetLoginFile
+       Else
+        sFileName = gTestDataPath & gDatasetFileName
+      End If
+	'sFileName = gTestDataPath & gDatasetFileName
+    arr_SheetsToImport = Split(sSheetNames_To_Import, "|")
+
+	For iArr = 0 To Ubound(arr_SheetsToImport)
+			sSheetName = arr_SheetsToImport(iArr)
+			For iK = 1 to iSheets
+					If Return_String_Comparison(DataTable.GetSheet(iK).Name, sSheetName, True, True) Then
+							Exit For
+					End IF
+			Next
+		
+			If iK > iSheets and Trim(sSheetName) <> "" Then
+					DataTable.AddSheet sSheetName
+			End If
+			If Trim(sSheetName) <> "" Then
+					Err.clear
+					DataTable.ImportSheet sFileName, sSheetName, sSheetName
+					If err.Number <> 0 Then
+							g_Flag_DoNot_Capture_Screenshot_InReportLog = True
+							ReportLog micFail, "Error while importing the dataset", "Make sure you close any of the opened dataset file"
+							ExitRun
+					End If
+			End IF
+	Next	'iArr
+
+	For iSheet_Index = 0 To Ubound(arr_AlreadyExistingSheets)
+		DataTable.GetSheet(arr_AlreadyExistingSheets(iSheet_Index)).SetCurrentRow arr_ActiveRow_ExistingSheets(iSheet_Index)
+	Next
+End Sub
+
+'****************************************************************************************************************************************************************************************************************************************
+Public Function Login_Only_If_Required(Byval sAppType, Byval ReLogin_Or_LoginChange_Required, ByRef sPreviousLoggedIn_User, ByRef sCurrent_User_To_Login, ByRef sOutput_HomePage_URL_AfterLogin)
+''Author: 
+''Last Updated: 
+''Category:  Business Functions
+''Purpose: Function to login to the applications (SAP/Siebel).  If successfully logged-in, this will return TRUE.  This functions logs-in to the applicaiton only if it is required with the help of the user login specified for this function.
+''Return Value:  Returns False only if log-in is failed.  In any other case, it returns True.  Even if the log-in is Not attempted, but the application is already logged-in and being displayed, this will return TRUE only.
+''Arguments: sAppType --> Application type to log-in ("SAP" or "Siebel").;  ReLogin_Or_LoginChange_Required --> Specify "YES" if re-login to the application is required which will close the existing instance of the application and then opens a new session of the application to relogin.  Specify "NO" if the existing session of the application is not required to be closed.;  sPreviousLoggedIn_User --> Previous logged-in user.;  sCurrent_User_To_Login --> Current user name to login.
+''Example Usage:
+''If Not(Login_Only_If_Required("Siebel", DataTable_GetCellValue("DT_LOGIN_CHANGE_REQUIRED_FOR_EXECUTION", m_MasterExecution_SheetName), m_Siebel_PreviousUser, DataTable_GetCellValue("DT_SIEBEL_LOGIN_USER", m_MasterExecution_SheetName))) Then
+''	Exit Sub	'login is not sucessful.
+''End If
+''If Not(Login_Only_If_Required("SAP", "YES", m_SAP_PreviousUser, "U0118397")) Then
+''	Exit Sub	'login is not sucessful.
+''End If
+	Dim bFlag_AlreadyLoggedIn
+	Dim sPassword,sServer, sClient, sLanguage
+
+	bFlag_AlreadyLoggedIn = True	'becomes false if the login is failed.
+	If Lcase(Trim(ReLogin_Or_LoginChange_Required)) = "yes" Or ReLogin_Or_LoginChange_Required = True Then
+			ReLogin_Or_LoginChange_Required = True
+	Else
+			ReLogin_Or_LoginChange_Required = False
+			If Not(Return_String_Comparison(sPreviousLoggedIn_User, sCurrent_User_To_Login, true, true)) and Lcase(Trim(sPreviousLoggedIn_User ))<> "<any_value>" and Lcase(Trim(sCurrent_User_To_Login ))<> "<any_value>" Then
+					ReLogin_Or_LoginChange_Required = True
+			End if
+	End If
+	
+	If Not(ReLogin_Or_LoginChange_Required) Then
+			 Select Case Ucase(Trim(sAppType))
+	   				Case "SCW"
+							'Call Get_Login_Details("SCW", sCurrent_User_To_Login, "", "", "", "")
+							If Not Browser("SCW").Exist(1) Then
+									ReLogin_Or_LoginChange_Required = True
+							End If
+					Case "SAP"
+							'Call Get_Login_Details("SAP", sCurrent_User_To_Login, sPassword, sServer, sClient, sLanguage)
+							If Not(SAPGuiSession("SAPSession").Exist(1)) Then
+									ReLogin_Or_LoginChange_Required = True
+							Else			
+										'Code added to ignore the login and check against the current user		
+										'Added the If statement				
+									If Lcase(Trim(ReLogin_Or_LoginChange_Required)) = "yes" Or ReLogin_Or_LoginChange_Required = True Then
+                      						If Not Return_String_Comparison(sCurrent_User_To_Login, SAPGuiSession("SAPSession").GetROProperty("user"), True, True) Then
+												ReLogin_Or_LoginChange_Required = True
+                                    		End if
+									Else
+												ReLogin_Or_LoginChange_Required = False
+									End If
+							End If
+					Case "SIEBEL"
+							If Not(Browser("Siebel_HomePage").Exist(1)) Then
+									ReLogin_Or_LoginChange_Required = True
+							End If
+					Case "TRUST"
+							If Not(Check_SAPSiebelObject_Exists(Browser("Salesforce.com"), 1)) Then
+									ReLogin_Or_LoginChange_Required = True
+							End If
+			 End Select
+	End If
+
+	If ReLogin_Or_LoginChange_Required Then
+			If Trim(sCurrent_User_To_Login) = "" Then
+					sCurrent_User_To_Login = "<any_value>"
+			End IF
+
+			Select Case Ucase(Trim(sAppType))
+					Case "SCW"
+							Call Login_SCW(sCurrent_User_To_Login, sOutput_HomePage_URL_AfterLogin)
+							If Not Browser("SCW").Exist(1) Then
+									bFlag_AlreadyLoggedIn = False
+							End If
+					Case "SAP"
+							Call Get_Login_Details("SAP", sCurrent_User_To_Login, sPassword, sServer, sClient, sLanguage)
+							Call DecryptPwd(sPassword)
+							Call SAP_Log_On(sServer, sClient, sCurrent_User_To_Login, sPassword, sLanguage)
+							If Not(Check_SAPObject_Exists(SAPGuiSession("SAPSession"), 1)) Then
+									bFlag_AlreadyLoggedIn = False	'Login failed
+							End If
+					End Select
+			 If bFlag_AlreadyLoggedIn Then
+					sPreviousLoggedIn_User = sCurrent_User_To_Login
+			End if
+	End IF
+	Login_Only_If_Required = bFlag_AlreadyLoggedIn
+End Function
+
+'****************************************************************************************************************************************************************************************************************************************
+Private Function Get_ProjectFolder_Path
+Dim iX, iLen
+    iX = len(Pathfinder.Locate("..\"))
+    Get_ProjectFolder_Path = Left(Environment.Value("TestDir"), iX)
+End Function
+
+'*************************************************************************************************************************************************************************************************************************************
+Public Sub Report_TestExecutionSteps_ToBeFollowed(Byval sTestName, Byval sReportDetails)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: Procedure to report the specified test execution steps in the test results.
+''Return Value:  Nil
+''Arguments: sTestName --> Short name/description of the test step to be performed.;	sReportDetails --> Details of the steps to be performed.  You can also mention test case numbers and their descriptions.
+''Example Usage: 
+''Report_TestExecutionSteps_ToBeFollowed "Executing minor test cases related ""Save As Draft"" button functionality", "Test cases covered are:" & vbcrlf & _
+''								"3.8.1	Initially disabled." & vbcrlf & "3.8.2	Enabled -After entering any one of the field value in Create New User screen" & vbcrlf & _
+''								"3.8.3	No validation when clicked on save as draft" & vbcrlf & "3.8.4	A proper message should be displayed with OK button when add user txn created with draft status." & vbcrlf & _
+''								"3.8.5	When clicked on OK button in the pop up transaction details screen should be displayed with Void and Edit Transaction button."
+''Report_TestExecutionSteps_ToBeFollowed "Testing for ""Void Transaction"" functionality", "3.8.7	When clicked on void button, a pop up will be displayed with warning message “Are you sure you want to void the transaction “with OK and cancel buttons." & vbcrlf & _
+''								"3.8.7.1	When clicked on OK in the pop up window application will display a message “Transaction voided successfully” with OK button" & vbcrlf & _
+''								"3.8.7.2	When clicked on OK button txn details screen should be displayed with txn status as Void."
+
+	 	ReportLog micDone, "<<<<<<<<<<<<<<<<Test Execution:  " & sTestName, "Test Name:  " & sTestName & vbcrlf & vbcrlf & "Test Details:" & vbcrlf & sReportDetails
+		'Call Dialogbox_Handle_SM7_Specific
+End Sub
+
+'***********************************************************************************************************************************************************************************************************************************
+Public Sub Report_FunctionOrProcedure_Execution(Byval sFunction_ProcedureName)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: Procedure to report the specified important function/procedure/step to be performed.
+''Return Value:  Nil
+''Arguments: sFunction_ProcedureName --> Function or Procedure name to be executed.
+''Example Usage: 
+''Call Report_FunctionOrProcedure_Execution("Create_LocationAccount")	'To report the function/procedure "Create_LocationAccount()" being called
+	'If gDETAILED_REPORT_LOG_REQUIRED Then
+			ReportLog micDone, "- - - - -Function/Procedure:  """ & sFunction_ProcedureName & "()""", "Currently executing the function/procedure """ & sFunction_ProcedureName & "()""."
+	'End If
+End Sub
+
+'***********************************************************************************************************************************************************************************************************************************
+Public Sub Keep_Applications_Active(ByRef m_iTimer_Active)
+''Author: 
+''Last Updated: 
+''Category:  Business Functions
+''Purpose: Procedure to keep the application instances of Siebel and SAP active throughout the script execution.  This procedure maximizes and minimizes the application periodically.
+''Return Value:  Nil
+''Arguments: m_iTimer_Active --> Initial timer value during the script execution.
+''Example Usage: 
+''iTimer = Timer
+''Wait 400
+''Call Keep_Applications_Active(iTimer)
+	Dim sTitle
+
+	If (Timer - m_iTimer_Active) > 300 Then	'if elapsed time is more than 5 minutes.
+			If SiebApplication("SiebelApplication").Exist(1) Then
+					sTitle = Browser("Siebel_HomePage").GetROProperty("title")
+''                    Call MinimizeMaximize_AnyWindow(sTitle, "MINIMIZE")
+''					Call MinimizeMaximize_AnyWindow(sTitle, "MAXIMIZE")
+			End If
+		
+			If SAPGuiSession("SAPSession").Exist(1) Then
+                    sTitle = SAPGuiSession("SAPSession").GetROProperty("activewindow")
+					Call MinimizeMaximize_AnyWindow(sTitle, "MINIMIZE")
+					Call MinimizeMaximize_AnyWindow(sTitle, "MAXIMIZE")
+			End If
+			m_iTimer_Active = Timer
+	End If
+End Sub
+
+'****************************************************************************************************************************************************************************************************************************************
+Public Function Is_Functionality_To_Execute(Byval sKeyword_FunctionalityToExecute, ByRef m_iTimer_Active, ByRef m_MasterExecution_SheetName, ByRef m_RowNumber_DataSet, ByRef m_Execute_Test, Byref m_Iteration_No, ByRef m_DELIMITER_EXECUTED_TEST_ITERATION)
+	Dim sSpecifiedFunctionalities, sAlreadyExecutedFunctions, bFlag_execute
+	Dim arr_FunctionsExecutionList, arr_AlreadyExecutedFunctions
+	Dim iPos_Iteration, iPos_Delimiter_Iteration
+
+	Call Keep_Applications_Active(m_iTimer_Active)	'To Keep the application active
+	
+	DataTable.GetSheet(m_MasterExecution_SheetName).SetCurrentRow m_RowNumber_DataSet
+	sSpecifiedFunctionalities = Trim(DataTable_GetCellValue("DT_FUNCTIONS_TO_EXECUTE", m_MasterExecution_SheetName))
+	arr_FunctionsExecutionList = Split(sSpecifiedFunctionalities, "|")
+	sAlreadyExecutedFunctions = Trim(DataTable_GetCellValue("INFO_FUNCTIONS_EXECUTED", m_MasterExecution_SheetName))
+	bFlag_execute = False
+	
+	If m_Execute_Test = "YES" Or (Replace(sAlreadyExecutedFunctions, "<" & m_Iteration_No & ">:", "", 1, -1, 1)) = "" Then
+            If sSpecifiedFunctionalities = "" or Ucase(sSpecifiedFunctionalities) = "ALL" or Ucase(sSpecifiedFunctionalities) = "<ALL>" Then
+					Is_Functionality_To_Execute = True
+					Exit Function
+			End If
+			
+            bFlag_execute = CompareValue_With_ArrayElements(arr_FunctionsExecutionList, sKeyword_FunctionalityToExecute, "")
+	ElseIf m_Execute_Test = "CONTINUE" Then
+            If sSpecifiedFunctionalities = "" or Ucase(sSpecifiedFunctionalities) = "ALL" or Ucase(sSpecifiedFunctionalities) = "<ALL>" Then
+					bFlag_execute = True
+			Else
+					bFlag_execute = CompareValue_With_ArrayElements(arr_FunctionsExecutionList, sKeyword_FunctionalityToExecute, "")
+			End if
+			
+			If bFlag_execute Then
+					'if the function is to be executed, then check if it is already executed.
+					iPos_Iteration = Instr(1, sAlreadyExecutedFunctions, "<" & m_Iteration_No & ">:", 1)
+					If iPos_Iteration > 0 Then
+							sAlreadyExecutedFunctions = Mid(sAlreadyExecutedFunctions, iPos_Iteration)
+							sAlreadyExecutedFunctions = Mid(sAlreadyExecutedFunctions, Instr(1, sAlreadyExecutedFunctions, ">:")+2)
+                            iPos_Delimiter_Iteration = Instr(1, sAlreadyExecutedFunctions, m_DELIMITER_EXECUTED_TEST_ITERATION)
+							If iPos_Delimiter_Iteration > 0 Then
+									sAlreadyExecutedFunctions = Mid(sAlreadyExecutedFunctions, 1, iPos_Delimiter_Iteration-1)
+							End If
+							arr_AlreadyExecutedFunctions = Split(sAlreadyExecutedFunctions, "|")
+							If CompareValue_With_ArrayElements(arr_AlreadyExecutedFunctions, sKeyword_FunctionalityToExecute, "") Then	'if the function is already executed
+									bFlag_execute = False	'not to execute this functionalit again.
+							End IF
+					End If	'iPos_Iteration
+			End If	'bFlag_execute
+	End if	'm_Execute_Test
+
+	Is_Functionality_To_Execute = bFlag_execute
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+'To check if this functionality is specified in the main dataset in order to execute it.
+Public Function IsFunctionality_Specified_InDataSet_ToExecute(Byval sKeyword_FunctionalityToExecute, ByRef m_MasterExecution_SheetName, ByRef m_RowNumber_DataSet)
+	Dim sSpecifiedFunctionalities
+	
+	DataTable.GetSheet(m_MasterExecution_SheetName).SetCurrentRow m_RowNumber_DataSet
+	sSpecifiedFunctionalities = Trim(DataTable_GetCellValue("DT_FUNCTIONS_TO_EXECUTE", m_MasterExecution_SheetName))
+	If sSpecifiedFunctionalities = "" Then
+			IsFunctionality_Specified_InDataSet_ToExecute = True
+	ElseIf Instr(1, sSpecifiedFunctionalities, sKeyword_FunctionalityToExecute, 1) > 0 Then
+			IsFunctionality_Specified_InDataSet_ToExecute = True
+	Else
+			IsFunctionality_Specified_InDataSet_ToExecute = False
+	End If
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public sub Write_Functionalities_Executed(Byval sFunctionExecuted, Byref m_MasterExecution_SheetName, Byref m_RowNumber_DataSet, Byref m_Iteration_No, Byref m_DELIMITER_EXECUTED_TEST_ITERATION)
+	Dim sExistingValue, sNewValue, sBeforeItr, sAfterItr, sCurrentItr, iPos_Itr, iPos_Next_Delim, sDatasetFileName, iNo_Of_Pipes
+
+	sDatasetFileName = "Main_Dataset.xls"
+	DataTable.GetSheet(m_MasterExecution_SheetName).SetCurrentRow m_RowNumber_DataSet
+	sExistingValue = Trim(DataTable.Value("INFO_FUNCTIONS_EXECUTED", m_MasterExecution_SheetName))
+	
+	If Trim(Lcase(sFunctionExecuted)) = "<iteration_number>" Then
+			sNewValue = "<" & m_Iteration_No & ">:"
+			If Instr(1, sExistingValue, sNewValue, 1) > 0 Then
+					Exit sub
+			End If
+			If sExistingValue <> "" Then
+					sNewValue = vblf & m_DELIMITER_EXECUTED_TEST_ITERATION & sNewValue
+			End if
+			Call DataTable_AssignValue(sDatasetFileName, m_MasterExecution_SheetName, m_RowNumber_DataSet, "INFO_FUNCTIONS_EXECUTED", sExistingValue & sNewValue)
+	Else
+			'While appending the function name, append the same to the respective iteration.
+			iPos_Itr = Instr(1, sExistingValue, "<" & m_Iteration_No & ">:", 1)
+			sBeforeItr = Mid(sExistingValue, 1, iPos_Itr-1)
+			iPos_Next_Delim = Instr(iPos_Itr, sExistingValue, m_DELIMITER_EXECUTED_TEST_ITERATION)
+			If iPos_Next_Delim > 0 Then
+					sCurrentItr = Mid(sExistingValue, iPos_Itr, iPos_Next_Delim-iPos_Itr)
+					sAfterItr = Mid(sExistingValue, iPos_Next_Delim)
+			Else
+					sCurrentItr = Mid(sExistingValue, iPos_Itr)
+			End IF
+            
+			If Right(sCurrentItr, 2) = ">:" Then
+					sNewValue = sFunctionExecuted
+			Else
+					sNewValue = "|" & sFunctionExecuted
+			End If
+
+			iNo_Of_Pipes = Ubound(Split(sExistingValue, "|"))
+			If iNo_Of_Pipes <> 0 and ((iNo_Of_Pipes mod 3) = 0) Then
+					sNewValue = sNewValue & vblf	'Including a line feed for every 3 function entries.
+			End If
+			
+			Call DataTable_AssignValue(sDatasetFileName, m_MasterExecution_SheetName, m_RowNumber_DataSet, "INFO_FUNCTIONS_EXECUTED", sBeforeItr & sCurrentItr & sNewValue & sAfterItr)
+	End if	
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Private sub Import_Update_Dataset_App()
+	Dim iTotalRows, iRow, iFrom, iTo, iTemp
+	Dim sIterationsFormed, sMasterExecution_SheetName
+
+	DataTable.ImportSheet gTestDataPath & gDatasetFileName, "LoginDetails","Global"
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public sub Restart_App_and_QTPScript(Byval iCount_Executed, Byval iInterval_Executed)
+	If iCount_Executed > 0 and ((iCount_Executed Mod iInterval_Executed)=0) Then
+			call Report_FunctionOrProcedure_Execution("Restart_App_and_QTPScript")
+			ReportLog micDone, "Closing and Restarting QTP and script execution", ""
+			'Call LogOut_Siebel()
+			Call Terminate_System_Processes("'wscript%'")	'close if any Wscript processes (or VBS file execution) are running.
+			Systemutil.Run (gROOT_PATH & "FunctionLibraries\Close_QTP_ReOpen.vbs")
+			ExitRun
+	End If
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+ Public Sub LastExecuted_Details_For_QTP_Restarted(ByRef m_Iteration_No, ByRef iCurrent_Index, Byref arr_Iterations, ByRef ExecutionType_Script)
+''Purpose:  To assign the last executed row of the datatable in case if the QTP is restarted by the script itself.
+	Dim iQTP_Restart_TimeStamp, iLast_Iteration_Index, iDifference
+
+	If iCurrent_Index = 0 Then
+			'Check if the QTP is restarted automatically within last 30 seconds.  If so, set the current row to the last executed row.
+			iQTP_Restart_TimeStamp = getValue_EnvironmentVariable("QTP_Restart_TimeStamp")
+			If IsNumeric(iQTP_Restart_TimeStamp) Then
+					iDifference = (Timer-Cdbl(iQTP_Restart_TimeStamp))					
+					If iDifference <=30 Then
+							Reporter.ReportEvent micPass, "QTP Restart: Time taken to close and reopen QTP test = " & iDifference, "VBscript updated timestamp = " & iQTP_Restart_TimeStamp
+							iLast_Iteration_Index = getValue_EnvironmentVariable("QTP_LastIteration_Array_Index")
+							If IsNumeric(iLast_Iteration_Index) and Not(IsEmpty(iLast_Iteration_Index)) Then
+									iCurrent_Index = cint(iLast_Iteration_Index)
+									m_Iteration_No = arr_Iterations(iCurrent_Index)
+							End if
+							ExecutionType_Script = getValue_EnvironmentVariable("QTP_ExecutionType_Script")
+							If IsNumeric(ExecutionType_Script) Then
+									ExecutionType_Script = Cint(ExecutionType_Script)
+							End If
+					End If
+			End If
+			Call setValue_EnvironmentVariable("QTP_Restart_TimeStamp", 0)
+			Call setValue_EnvironmentVariable("QTP_ExecutionType_Script", ExecutionType_Script)
+	End If
+	Call setValue_EnvironmentVariable("QTP_LastIteration_Array_Index", iCurrent_Index)
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public sub Get_Login_Details(Byval sApplication, Byref sInOut_sUserName, ByRef sOut_Password, ByRef sOut_URL_Server, ByRef sOut_Client, ByRef sOut_Language)
+	Dim iRow
+
+	sApplication = Ucase(Trim(sApplication))
+ 	Select Case sApplication
+		Case "SCW"
+				If Lcase(Trim(sInOut_sUserName)) = "<any_value>" Then
+						DataTable.GetSheet("Global").SetCurrentRow gDATATABLE_START_ROWNUM
+						sInOut_sUserName = DataTable.Value("DT_SCW_USER", "Global")
+				Else
+						'Get the user name and password
+						iRow = DataTable_GetRow_ForSpecifiedSearch_InSheet("Global", "DT_SCW_USER", sInOut_sUserName, gDATATABLE_START_ROWNUM)
+						If iRow <=0 Then
+								ReportLog micFail, "User Login details are not specified for the SCW user id """ & sInOut_sUserName & """",  "User Login details are not specified for the SCW user id """ & sInOut_sUserName & """.  Please enter the required details in the ""LoginDetails"" sheet of the dataset."
+								Exit Sub
+						End If
+				End if
+				sOut_URL_Server = Datatable.Value("DT_SCW_URL", "Global")
+				sOut_Password = Datatable.Value("DT_SCW_PASSWORD", "Global")
+				g_DB_Server_SCW = Datatable.Value("DB_SERVER_SCW", "Global")
+				g_DB_Name_SCW = Datatable.Value("DB_DATABASE_NAME_SCW", "Global")
+		Case "SAP"
+				If Lcase(Trim(sInOut_sUserName)) = "<any_value>" Then
+						DataTable.GetSheet("Global").SetCurrentRow gDATATABLE_START_ROWNUM
+						sInOut_sUserName = DataTable.Value("DT_SAP_USER", "Global")
+				Else
+						'Get the user name and password
+						'iRow = DataTable_GetRow_ForSpecifiedSearch_InSheet("Global", "DT_SAP_USER", sInOut_sUserName, gDATATABLE_START_ROWNUM)
+						iRow = DataTable_GetRow_ForSpecifiedApp("Global", "DT_SAP_SERVER", sInOut_sUserName, gDATATABLE_START_ROWNUM)
+						If iRow <=0 Then
+								ReportLog micFail, "User Login details are not specified for the SAP user id """ & sInOut_sUserName & """",  "User Login details are not specified for the SAP user id """ & sInOut_sUserName & """.  Please enter the required details in the ""LoginDetails"" sheet of the dataset."
+								Exit Sub
+						End If
+				End if
+				sOut_URL_Server = Datatable.Value("DT_SAP_SERVER", "Global")
+				sOut_Password = Datatable.Value("DT_SAP_PASSWORD", "Global")
+				sOut_Client = Datatable.Value("DT_SAP_CLIENT", "Global")
+				sOut_Language = Datatable.Value("DT_SAP_LANGUAGE", "Global")
+				sInOut_sUserName = DataTable.Value("DT_SAP_USER", "Global")
+'Tenali Added
+				gSAPURL_Server = sOut_URL_Server
+	End Select	
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub LogOut_SCW()
+	Call Terminate_System_Processes("'iexplore.exe'")
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Drive_Automation_Test(Byval sSheetName, Byval sExpected_Execution_Keyword, ByRef iInOut_TotalRows, ByRef iIn_Current_RowNumber, ByRef iOut_Count_TestExecuted, ByRef bFlag_InOut_PreviousRowExecuted, Byval sApplicationTypes)
+''Purpose:  This function is used to drive the script/test and performs some common functions such as:  1) Importing the required dataset sheet.	2) Getting the actual count of valid rows to be executed.  3) Marking "Completed" for previous iteration if that has got executed.  4) Helps to Exit from execution by setting "EXIT" keyword to global variable g_Execution_Keyword.  5)  Assigns the keyword to g_Execution_Keyword in order to execute the test.  6) Assigns empty string ("") to g_Execution_Keyword if the specified keyword to be executed is not as per the expected one.
+	Dim s_Execute_Test, sActualExecutionKeyword, sReportLog_NoTestExecuted, sSheets_In_ExcelFile , sScenarioName
+	Dim arr_Expected_Keywords
+	g_Execution_Keyword = ""
+    g_Command_to_Execute = ""
+	sApplicationTypes = Ucase(Lcase(sApplicationTypes))
+	sReportLog_NoTestExecuted = "ReportLog micFail, ""Valid keyword for execution of the test is not specified"", ""A Valid keyword is not specified in the dataset file " & _
+		""""""" & gDatasetFileName & """""" under the sheet """""" & sSheetName & """""" and column DT_TEST_EXECUTION_KEYWORD.  Also, see that """"YES"""" or " & _
+		"""""Continue"""" should be specified under the column DT_EXECUTE_TEST in the respective rows for which the tests are to be executed."""
+    
+	If iIn_Current_RowNumber = 0 Then
+			iIn_Current_RowNumber = gDATATABLE_START_ROWNUM
+			sSheets_In_ExcelFile = DataTable_getSheetNames_InExcelFile(gTestConfigPath & gDatasetLoginFile)
+			 Call DataTable_ImportSheets(sSheets_In_ExcelFile)
+			sSheets_In_ExcelFile = DataTable_getSheetNames_InExcelFile(gTestDataPath & gDatasetFileName)
+			Call DataTable_ImportSheets(sSheets_In_ExcelFile)
+			iInOut_TotalRows = DataTable_get_ActualTotalRows(sSheetName)
+			bFlag_InOut_PreviousRowExecuted = False
+			m_sPrevious_LoggedIn_User = ""
+	End if
+
+	If bFlag_InOut_PreviousRowExecuted and iIn_Current_RowNumber > gDATATABLE_START_ROWNUM Then
+			Call DataTable_AssignValue(gDatasetFileName,sSheetName, (iIn_Current_RowNumber-1),"DT_EXECUTE_TEST", "Completed")
+	End if
+
+	DataTable.GetSheet(sSheetName).SetCurrentRow iIn_Current_RowNumber
+	If Ucase(Trim(DataTable(1, sSheetName))) = "EXIT" Or (iIn_Current_RowNumber > iInOut_TotalRows) Then
+			g_Execution_Keyword = "EXIT"
+			If iOut_Count_TestExecuted <= 0 Then
+					g_Flag_DoNot_Capture_Screenshot_InReportLog = True	'not to capture screenshot at this point of time
+					Execute sReportLog_NoTestExecuted
+			End If
+	End If
+
+	arr_Expected_Keywords = Split(sExpected_Execution_Keyword, "|")
+	s_Execute_Test = Ucase(Trim(DataTable_GetCellValue("DT_EXECUTE_TEST", sSheetName)))
+	 projectKey = Ucase(Trim(DataTable_GetCellValue("PROJECT_KEY", sSheetName)))
+     testCaseKey = Ucase(Trim(DataTable_GetCellValue("TESTCASE_KEY", sSheetName)))
+     testCycleKey = Ucase(Trim(DataTable_GetCellValue("TESTCYCLE_KEY", sSheetName)))
+      Call setJiraValues(projectKey, testCaseKey,testCycleKey)
+	If Ucase(s_Execute_Test) = "YES" or Ucase(s_Execute_Test) = "Y" or Ucase(s_Execute_Test) = "CONTINUE" Then	'If this scenario need to be executed.
+			sActualExecutionKeyword = Ucase(Trim(DataTable_GetCellValue("DT_TEST_EXECUTION_KEYWORD", sSheetName)))	
+			sScenarioName = Ucase(Trim(DataTable_GetCellValue("SCENARIO", sSheetName)))	
+			Drive_Automation_Test = sScenarioName		
+			'execute the respective scenario as mentioned in the dataset column DT_TEST_EXECUTION_KEYWORD
+			If sActualExecutionKeyword <> "" and CompareValue_With_ArrayElements(arr_Expected_Keywords, sActualExecutionKeyword, 0) Then
+					g_Execution_Keyword = sActualExecutionKeyword
+					iOut_Count_TestExecuted = iOut_Count_TestExecuted + 1
+
+					'''''''''''''Call LastExecuted_Details_For_QTP_Restarted(m_Iteration_No, i_Index_arrIteration, arr_Iterations, 1)
+					'''''''''''''Call Restart_B2CC_QTPScript(m_iTracker_Count_RestartQTP, gNO_OF_EXECUTIONS_FOR_RESTART)	'closing the qtp and restarting the qtp to resume script execution
+
+'					ReportLog micDone, "<<<<<<<<<< Execution of Dataset Row Number: " & iIn_Current_RowNumber, "Functionality To be executed is:  " & g_Execution_Keyword & vbcrlf & vbcrlf & _
+'																"Test description/remarks:  " & vbcrlf & DataTable_GetCellValue(1, sSheetName)
+					ReportLog micDone, "<<<<<<<<<< Execution of "& vbcrlf & DataTable_GetCellValue(1, sSheetName), "Functionality To be executed is:  " & g_Execution_Keyword & vbcrlf & vbcrlf & _
+																"Test description/remarks:  " & vbcrlf & DataTable_GetCellValue(1, sSheetName)
+'					If Instr(1, sApplicationTypes, "SAP", 1) > 0 Then
+'							If Not Login_Only_If_Required("SAP", DataTable_GetCellValue("DT_RELOGIN_REQUIRED", sSheetName), m_sPrevious_LoggedIn_User, DataTable_GetCellValue("DT_SAP_LOGIN", sSheetName),"" ) Then	'if the login is failed
+'									g_Execution_Keyword = "LOGIN_FAILED"
+'									Exit Sub
+'							End if 'If Login_Only_If_Required Then
+'					End If
+			Else
+					ReportLog micWarning, "<<<<<<<<<< Execution of "& vbcrlf & DataTable_GetCellValue(1, sSheetName), "Functionality To be executed is:  " & g_Execution_Keyword & vbcrlf & vbcrlf & _
+					"Function keyword is not found.  Expected function keywords are as follows:  " & Join(arr_Expected_Keywords)
+			End If
+	End If
+	
+	If iOut_Count_TestExecuted <= 0 and (iInOut_TotalRows = iIn_Current_RowNumber) Then
+			g_Flag_DoNot_Capture_Screenshot_InReportLog = True	'not to capture screenshot at this point of time
+			Execute sReportLog_NoTestExecuted
+			g_Execution_Keyword = "EXIT"
+	End If
+	End Function
+'*****************************************************************************************************************'*****************************************************************************************************************
+'Function to login to SAP application
+Public Function Login_SAP(appName, dataRowNo)	
+	Dim ObjBrowser,ObjWebButton,appUrl,strUserName,strPassword,strClient
+	If Instr(1, appName, "ECP", 1) > 0 Then
+       Call GetLoginDetails(dataRowNo,appUrl,strUserName,strPassword,strClient)
+	Call SAP_Log_On(appUrl, strClient, strUserName, strPassword, sLanguage)
+	End If	
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function OnMouseOver_Click_Link(Byref obj_OnMouseOverLink, Byval sText_TargetLink, Byval sMenuPath)
+	Dim oDesc, oLinks, obj_TargetLink_to_Click
+	Dim iCount, iK, iTry, iWidth
+
+	OnMouseOver_Click_Link = False
+
+	iTry = 1
+	Do Until (iTry > 5)
+			obj_OnMouseOverLink.FireEvent "onmouseover"
+			Wait 1
+			Set oDesc = Description.Create
+			oDesc("micclass").Value = "Link"
+			oDesc("class").Value = "level2 dynamic.*"
+			oDesc("text").Value = sText_TargetLink
+			oDesc("text").RegularExpression = False
+			Set oLinks = Browser("SCW").Page("SCW").ChildObjects(oDesc)
+			iCount = oLinks.Count
+			For iK = 0 To (iCount-1)
+					iWidth = 0
+					iWidth = oLinks(iK).GetROProperty("width")
+					If iWidth > 0 Then	'If the link is visible
+							set obj_TargetLink_to_Click = oLinks(iK)
+							Exit Do
+					End If
+			Next	'iK
+			iTry = iTry + 1
+	Loop	'iTry
+	Set oDesc = Nothing
+	Set oLinks = Nothing
+
+	If iTry > 5 Then
+			ReportLog micWarning, "Link """ & sMenuPath & """ did not appear", ""
+			Exit Function
+	End If
+
+	obj_TargetLink_to_Click.Click
+	Call WebPage_Sync(Browser("SCW").Page("SCW"), sMenuPath)
+	OnMouseOver_Click_Link = True
+	set obj_TargetLink_to_Click = Nothing
+End Function
+
+'******************************************************************************************************************************************************************************************************************************
+Public Sub DataTable_Delete_Output_Sheets(Byval sFileName)
+''Author: 
+''Last Updated: 
+''Category:  Business Functions
+''Purpose: To delete all the sheets in the runtime datatable and as well as in the respective Excel file which has the sheet names prefixed with "OutputSheet_"
+''Arguments: sFileName --> File name in which the sheets need to be deleted
+''Example Usage:
+'''To delete all the sheets which are prefixed with "OutputSheet_" in the file "C:\OTC_WEST_Automation\TestData\MYR_Renewals.xls"
+''call DataTable_Delete_Output_Sheets("MYR_Renewals.xls")
+	Dim iCount_Sheets, iK
+	Dim sSheetName
+	Dim oExcelApp,oWorkBook, oSheetsCollection, oSheet
+
+	'Now delete all the sheets having the names starting with "OutputSheet_" from the runtime datatable of QTP
+	Do
+			iCount_Sheets = DataTable.GetSheetCount
+			For iK = 1 to iCount_Sheets
+					sSheetName = DataTable.GetSheet(iK).Name
+					If Instr(1, sSheetName, "OutputSheet_", 1) > 0 Then
+							DataTable.DeleteSheet sSheetName
+							Exit For
+					End if
+			Next
+	Loop Until (Instr(1, sSheetName, "OutputSheet_", 1) < 1)
+
+	'Now delete all the sheets having the names starting with "OutputSheet_" from the excel file.
+	Set oExcelApp = CreateObject("Excel.Application")
+    oExcelApp.DisplayAlerts = False
+
+	Do
+			Set oWorkBook = oExcelApp.Workbooks.Open(gTestDataPath & sFileName)
+			Set oSheetsCollection = oWorkBook.Sheets
+			For Each oSheet In oSheetsCollection
+					sSheetName = oSheet.Name
+					If Instr(1, sSheetName, "OutputSheet_", 1) > 0 Then
+							oSheet.Delete
+							oWorkBook.Save
+							oWorkBook.Close False
+							Set oWorkBook = Nothing
+							Exit For
+					End if
+			Next
+	Loop Until (Instr(1, sSheetName, "OutputSheet_", 1) < 1)
+
+	oExcelApp.DisplayAlerts = True
+    oWorkBook.Close False
+	oExcelApp.Quit
+	Set oExcelApp = Nothing
+	Set oWorkBook = Nothing
+	Set oSheetsCollection = Nothing
+	Set oSheet = Nothing
+End Sub
+
+'******************************************************************************************************************************************************************************************************************************
+Public Function ScriptContinuation_Proceed_With_Functionality_Execution(Byval sFunctionName, byval sSheetName, Byval sScriptRunMode)
+	Dim sFunctionsExecuted, arr_FunctionsExecuted
+
+	ScriptContinuation_Proceed_With_Functionality_Execution = True
+
+	If Lcase(Trim(sScriptRunMode)) = "continue" Then
+			Exit Function
+	end if
+
+	sFunctionsExecuted = Trim(DataTable_GetCellValue("DT_OP_FUNCTIONS_EXECUTED", sSheetName))
+	If sFunctionsExecuted = "" Then
+			Exit Function
+	End If
+
+	arr_FunctionsExecuted = Split(sFunctionsExecuted, "|")
+	If CompareValue_With_ArrayElements(arr_FunctionsExecuted, sFunctionName, 0) Then
+			ScriptContinuation_Proceed_With_Functionality_Execution = False	'if the functionality is already executed.
+	End if
+End Function
+
+'******************************************************************************************************************************************************************************************************************************
+Public Sub ScriptContinuation_Write_Functionality_Executed_To_DataSet(Byval sFunctionName, byval sSheetName, Byval sScriptRunMode)
+	Dim sExistingValue, sValueToUpdate
+
+	sExistingValue = Trim(DataTable.Value("DT_OP_FUNCTIONS_EXECUTED", sSheetName))
+	If sExistingValue = "" Then
+			sValueToUpdate = sFunctionName
+	Else
+			sValueToUpdate = sExistingValue & "|" & vblf & sFunctionName
+	End if
+	Call DataTable_AssignValue(gDatasetFileName, sSheetName, 0, "DT_OP_FUNCTIONS_EXECUTED", sValueToUpdate)
+End Sub
+
+'******************************************************************************************************************************************************************************************************************************
+Public Function DataTable_get_ActualTotalRows(sSheetName)
+   Dim iTotalRows
+   iTotalRows = DataTable.GetSheet(sSheetName).GetRowCount
+   DataTable_get_ActualTotalRows = iTotalRows
+End Function
+
+'******************************************************************************************************************************************************************************************************************************
+'Function to delete the excel which generated during run time to store the active mq values
+Public Function DeleteExcelSheet(ByVal sFilePath,ByVal sFileName,ByVal sSheetName)
+	Dim oExcelApp, oWorkBook, oSheetsCollection, oSheet,sFilePath1
+	Set oExcelApp = CreateObject("Excel.Application")
+	sFilePath1 = sFilePath&sFileName
+	Set oWorkBook = oExcelApp.Workbooks.Open(sFilePath1)
+	Set oSheetsCollection = oWorkBook.Sheets
+	oExcelApp.DisplayAlerts=False
+	For each oSheet In oSheetsCollection
+		If oSheet.Name = sSheetName Then
+			oWorkBook.Sheets(sSheetName).Delete
+		End If
+	Next
+	oWorkBook.Save
+	oWorkBook.Close False
+	oExcelApp.DisplayAlerts=True
+	oExcelApp.Quit
+	Set oExcelApp = Nothing
+	Set oWorkBook = Nothing
+	Set oSheetsCollection = Nothing
+	Set oSheet = Nothing
+End Function
+
+'******************************************************************************************************************************************************************************************************************************
+'******************************************************************************************************************************************************************************************************************************
+
+'Function to read the Config File
+
+Public Function ReadConfigFile(FilePath,ByRef configDict)
+	Dim fso,file,line,arr
+	Set fso = CreateObject("Scripting.FileSystemObject")
+	'Set configDict = CreateObject("Scripting.Dictionary")
+	
+	If fso.FileExists(FilePath) Then
+		Set file = fso.OpenTextFile(FilePath,1) '1 For Reading
+		Do  Until file.AtEndOfStream
+			line = Trim(file.ReadLine)
+			If line <> "" And Instr(line,":")>0 Then
+				arr = Split(line,":")
+				If UBound(arr) = 1 Then
+					configDict(Trim(arr(0))) = Trim(arr(1))
+				End If
+			End If
+		Loop
+		file.Close
+	Else
+		Reporter.ReportEvent micFail,"Config File","File not found:"&FilePath
+	End If
+	'Set ReadConfigFile = configDict
+End Function

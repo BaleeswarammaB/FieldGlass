@@ -1,0 +1,296 @@
+<?xml version="1.0"?>
+<Results version="1.0">
+<ReportNode type="testrun">
+<ReportNode type="Step">
+<Data>
+    <Name>Error in library file.</Name>
+    <ErrorText>Error in library file.</ErrorText>
+    <Description>&lt;BR/&gt;File: C:\Users\pnl1jd0w\Desktop\HR-Test-Automation\Function_Libraries\New_Functions.qfl&lt;BR/&gt;line (1): &amp;quot;ÐÏ&#x11;à¡±&#x1A;á&amp;quot;.&lt;BR/&gt;Description: Invalid character</Description>
+    <StartTime>2026-02-05 12:40:10</StartTime>
+    <Result>Failed</Result>
+    <Extension>
+      <IconKey>3e1f01009027487e8b32bf4746e602d1</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+      <MergeIsErrorIcon>True</MergeIsErrorIcon>
+    </Extension>
+    <Snapshot reference="Resources\Snapshots\5a6cd05f-b868-43b8-a1f9-7f9aee8b2a4f.jpeg" />
+    <DeviceInfo />
+  </Data>
+</ReportNode>
+<ReportNode type="User">
+<Data>
+    <Name>********* Log Folder Path **********</Name>
+    <Description>The log folder to be looked into for this script execution is:
+C:\Users\pnl1jd0w\Desktop\HR-Test-Automation\TestScripts\Logs\20260205_1240_CreateSampleJobRequisition\
+
+QTP Test results path is:
+C:\Users\pnl1jd0w\Desktop\HR-Test-Automation\TestScripts\RnO\CreateSampleJobRequisition\Res2</Description>
+    <StartTime>2026-02-05 12:40:14</StartTime>
+    <Result>Done</Result>
+    <Extension>
+      <IconKey>fba91db04f3448b5bd84d6e4e7e63f7e</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+      <IsPlainTextStepInfo>True</IsPlainTextStepInfo>
+    </Extension>
+  </Data>
+</ReportNode>
+<ReportNode type="Iteration">
+<ReportNode type="Action">
+<ReportNode type="User">
+<Data>
+    <Name>&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt; Execution of 
+Change_Job_Advertising</Name>
+    <Description>Functionality To be executed is:  CHANGE_JOB_ADVERTISING
+
+Test description/remarks:  
+Change_Job_Advertising</Description>
+    <StartTime>2026-02-05 12:40:18</StartTime>
+    <Result>Done</Result>
+    <Extension>
+      <IconKey>fba91db04f3448b5bd84d6e4e7e63f7e</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+      <IsPlainTextStepInfo>True</IsPlainTextStepInfo>
+    </Extension>
+  </Data>
+</ReportNode>
+<ReportNode type="Step">
+<Data>
+    <Name>[ Central Login Page ].Close</Name>
+    <Description />
+    <StartTime>2026-02-05 12:41:47</StartTime>
+    <Result>Done</Result>
+    <Extension>
+      <TestObject>
+        <Repository>Test_HR_Factory_Repo_RnO.tsr</Repository>
+        <Path>
+          <Object>
+            <Type>Browser</Type>
+            <Name><![CDATA[[ Central Login Page ]]]></Name>
+          </Object>
+        </Path>
+        <Operation>Close</Operation>
+      </TestObject>
+      <IconKey>8afbc9a0dfcb41cab9891374799571ce</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+    <DeviceInfo />
+  </Data>
+</ReportNode>
+<ReportNode type="Step">
+<Data>
+    <Name>[ Mail - Baleeswaramma Bolleddula - External - Outlook ].Close</Name>
+    <Description />
+    <StartTime>2026-02-05 12:42:08</StartTime>
+    <Result>Done</Result>
+    <Extension>
+      <TestObject>
+        <Repository>Test_HR_Factory_Repo_RnO.tsr</Repository>
+        <Path>
+          <Object>
+            <Type>Browser</Type>
+            <Name><![CDATA[[ Mail - Baleeswaramma Bolleddula - External - Outlook ]]]></Name>
+          </Object>
+        </Path>
+        <Operation>Close</Operation>
+      </TestObject>
+      <IconKey>8afbc9a0dfcb41cab9891374799571ce</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+    <DeviceInfo />
+  </Data>
+</ReportNode>
+<ReportNode type="Step">
+<Data>
+    <Name>SystemUtil.Run "C:\Program Files\Google\Chrome\Application\chrome.exe",1</Name>
+    <StartTime>2026-02-05 12:42:09</StartTime>
+    <Result>Done</Result>
+    <Extension>
+      <IconKey>04c09287a76e4ac780a9639cb8198c71</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+    <DeviceInfo />
+  </Data>
+</ReportNode>
+<ReportNode type="User">
+<Data>
+    <Name>Launch Browser.</Name>
+    <Description>Launched with URL: '' successfully.</Description>
+    <StartTime>2026-02-05 12:42:09</StartTime>
+    <Result>Done</Result>
+    <Extension>
+      <IconKey>fba91db04f3448b5bd84d6e4e7e63f7e</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+      <IsPlainTextStepInfo>True</IsPlainTextStepInfo>
+    </Extension>
+  </Data>
+</ReportNode>
+<ReportNode type="Step">
+<Data>
+    <Name>[ Central Login Page ].Navigate</Name>
+    <Description>Navigate to &lt;br&gt;Target Frame: _top&lt;br&gt;Post Data: &lt;br&gt;HTTP Headers: </Description>
+    <StartTime>2026-02-05 12:42:19</StartTime>
+    <Result>Done</Result>
+    <Extension>
+      <TestObject>
+        <Repository>Test_HR_Factory_Repo_RnO.tsr</Repository>
+        <Path>
+          <Object>
+            <Type>Browser</Type>
+            <Name><![CDATA[[ Central Login Page ]]]></Name>
+          </Object>
+        </Path>
+        <Operation>Navigate</Operation>
+        <OperationData><![CDATA[Navigate to <br>Target Frame: _top<br>Post Data: <br>HTTP Headers: ]]></OperationData>
+      </TestObject>
+      <IconKey>8afbc9a0dfcb41cab9891374799571ce</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+    <DeviceInfo />
+  </Data>
+</ReportNode>
+<ReportNode type="Step">
+<Data>
+    <Name>[ Browser ].Navigate to </Name>
+    <Description>""</Description>
+    <StartTime>2026-02-05 12:42:19</StartTime>
+    <Result>Failed</Result>
+    <Extension>
+      <TestObject>
+        <Repository>Test_HR_Factory_Repo_RnO.tsr</Repository>
+        <Path>
+          <Object>
+            <Type>Browser</Type>
+            <Name><![CDATA[[ Browser ]]]></Name>
+          </Object>
+        </Path>
+        <Operation>Navigate to </Operation>
+        <OperationData><![CDATA[""]]></OperationData>
+      </TestObject>
+      <IconKey>8afbc9a0dfcb41cab9891374799571ce</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+    <Snapshot reference="Resources\Snapshots\fea555d0-0888-4440-800b-3b6903f93f29.jpeg" />
+    <DeviceInfo />
+  </Data>
+</ReportNode>
+<ReportNode type="Step">
+<Data>
+    <Name>Run Error</Name>
+    <Description>General run error.&lt;BR/&gt;Function file: C:\Users\pnl1jd0w\Desktop\HR-Test-Automation\Function_Libraries\WEB_Function_Library 1.qfl&lt;BR/&gt;Line (16571): &amp;quot;	Browser(&amp;quot;micClass:=Browser&amp;quot;).Navigate appUrl&amp;quot;.</Description>
+    <StartTime>2026-02-05 12:42:19</StartTime>
+    <Result>Failed</Result>
+    <Extension>
+      <StackTrace>
+        <StackFrame>
+          <ModuleName><![CDATA[FuncLibExecutableUnitName]]></ModuleName>
+          <FileName><![CDATA[C:\Users\pnl1jd0w\Desktop\HR-Test-Automation\Function_Libraries\WEB_Function_Library 1.qfl]]></FileName>
+          <Language><![CDATA[FuncLibExecutableUnitName]]></Language>
+          <FunctionName><![CDATA[LoginSFApplication]]></FunctionName>
+          <Scripts><![CDATA[]]></Scripts>
+          <LineNo><![CDATA[16571]]></LineNo>
+        </StackFrame>
+        <StackFrame>
+          <ModuleName><![CDATA[Action1]]></ModuleName>
+          <FileName><![CDATA[Action1]]></FileName>
+          <Language><![CDATA[VBScript global code]]></Language>
+          <FunctionName><![CDATA[VBScript global code]]></FunctionName>
+          <Scripts><![CDATA[LoginSFApplication]]></Scripts>
+          <LineNo><![CDATA[20]]></LineNo>
+        </StackFrame>
+      </StackTrace>
+      <TestObject>
+        <Repository>Test_HR_Factory_Repo_RnO.tsr</Repository>
+        <Path>
+          <Object>
+            <Type>Browser</Type>
+            <Name><![CDATA[[ Browser ]]]></Name>
+          </Object>
+        </Path>
+        <OperationData><![CDATA[General run error.<BR/>Function file: C:\Users\pnl1jd0w\Desktop\HR-Test-Automation\Function_Libraries\WEB_Function_Library 1.qfl<BR/>Line (16571): &quot;	Browser(&quot;micClass:=Browser&quot;).Navigate appUrl&quot;.]]></OperationData>
+      </TestObject>
+      <IconKey>3e1f01009027487e8b32bf4746e602d1</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+      <MergeIsErrorIcon>True</MergeIsErrorIcon>
+    </Extension>
+    <Snapshot reference="Resources\Snapshots\833dd287-534e-461b-ad05-d0d5bb601a21.jpeg" />
+    <DeviceInfo />
+  </Data>
+</ReportNode>
+<ReportNode type="Step">
+<Data>
+    <Name>Stop Run</Name>
+    <Description>Run stopped by user.</Description>
+    <StartTime>2026-02-05 12:42:21</StartTime>
+    <Result>Information</Result>
+    <Extension>
+      <IconKey>e06f060e441e4e238408eb56d93bb7a1</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+  </Data>
+</ReportNode>
+<Data>
+    <Name>Action1</Name>
+    <Description />
+    <StartTime>2026-02-05 12:40:14</StartTime>
+    <Duration>127</Duration>
+    <Result>Failed</Result>
+    <InputParameters />
+    <Extension>
+      <IconKey>f5f530937c82400eb37dde4bb03ace6c</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+  </Data>
+</ReportNode>
+<Data>
+    <Name>Action0</Name>
+    <Description />
+    <StartTime>2026-02-05 12:40:14</StartTime>
+    <Duration>127</Duration>
+    <Result>Failed</Result>
+    <Extension>
+      <IconKey>b84795fa46774ce4889903874854d2c9</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+    <Index>1</Index>
+    <TestedApplications />
+  </Data>
+</ReportNode>
+<Data>
+    <Name>CreateSampleJobRequisition</Name>
+    <ToolName>Micro Focus UFT One</ToolName>
+    <ToolVersion>2023</ToolVersion>
+    <ToolVersionStringLiteral>2023</ToolVersionStringLiteral>
+    <Description />
+    <StartTime>2026-02-05 12:40:08</StartTime>
+    <Duration>133</Duration>
+    <Result>Failed</Result>
+    <InputParameters />
+    <Extension>
+      <IconKey>dc7befe30e564ce894648c13c5617830</IconKey>
+      <IsPlainTextNodeName>True</IsPlainTextNodeName>
+    </Extension>
+    <Environment>
+      <Timezone>+05:30:00</Timezone>
+      <Locale>Nederlands (Nederland)</Locale>
+      <User>EMEA\pnl1jd0w</User>
+      <CpuInfo>Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz</CpuInfo>
+      <NumberOfCores>4</NumberOfCores>
+      <TotalMemory>16379</TotalMemory>
+      <HostName>Emea.Royalahold.net\vmdevprd57</HostName>
+      <OSInfo>Windows Server 2022 (x64)</OSInfo>
+    </Environment>
+    <TestedApplications />
+    <Links>
+      <Link type="DataTable" reference="Default.xlsx" displayname="Default Data Table" />
+    </Links>
+  </Data>
+</ReportNode>
+<GeneralInfo>
+    <ResultName>Res2</ResultName>
+    <RunStartTime>2026-02-05 12:40:08</RunStartTime>
+    <Timezone>+05:30:00</Timezone>
+    <OrchestrationToolName>Micro Focus UFT One</OrchestrationToolName>
+    <OrchestrationToolVersion>2023</OrchestrationToolVersion>
+    <OrchestrationToolVersionStringLiteral>2023</OrchestrationToolVersionStringLiteral>
+  </GeneralInfo>
+</Results>

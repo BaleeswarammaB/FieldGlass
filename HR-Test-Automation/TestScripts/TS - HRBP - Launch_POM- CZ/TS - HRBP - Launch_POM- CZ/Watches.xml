@@ -1,0 +1,4 @@
+﻿<Properties>
+  <WatchEntry0 value="DataTable_GetCellValue(&quot;TEMPLATE_VALUE&quot;, &quot;Main_Sheet&quot;)" />
+  <WatchEntry1 value="DataTable_GetCellValue(&quot;GLEMP_ID&quot;, &quot;Main_Sheet&quot;)" />
+</Properties>

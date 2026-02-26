@@ -1,0 +1,5 @@
+﻿<Properties>
+  <WatchEntry0 value="textVal" />
+  <WatchEntry1 value="Instr(textVal,&quot;Jouw gegevens zijin ingediend&quot;)" />
+  <WatchEntry2 value="textVal" />
+</Properties>

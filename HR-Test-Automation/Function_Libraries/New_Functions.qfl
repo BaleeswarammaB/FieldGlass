@@ -1,0 +1,2213 @@
+﻿Dim gYopMail
+gYopMail = "https://yopmail.com/en/"
+gBsn = "https://www.testnummers.nl/"
+
+Public Function Create_Extended_Job_Requisition_EBS(iRowVal)
+    Dim jobCode ,dept
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    Wait 2
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Company Info")
+    Call ClickWebLink("SuccessFactors: Home","Org Chart - SuccessFactors","Position Org Chart")
+'***********************************************************************************************************************    
+'To find Job code and click on Create Job Requisiton
+        jobCode = FindPositionCode()
+         '451263
+       '1703807
+       'jobCode = "1703807"
+        wait 5
+       '*********************************************************************************************************************
+       Call ClickWebButton("SuccessFactors: Home","Org Chart - SuccessFactors","Actions")
+        Call ClickWebElement("SuccessFactors: Home","Org Chart - SuccessFactors","Create Job Requisition")
+        wait 1
+        Call EnterTextWebNew("SuccessFactors: Home","Job Requisitions - SuccessFactors","Number of Openings",DataTable.Value("OPENING_NO", "Main_Sheet"))
+        Call ClickWebButton("SuccessFactors: Home","Org Chart - SuccessFactors","Create Job")
+        Wait 10
+        '************************************************************************************************************************
+        Call ClickJobCode(trim(jobCode))
+        
+        'Capture Requisition Id
+              Call ClickWebLink("SuccessFactors: Home","Org Chart - SuccessFactors","Job Requisition Details")
+              JobReq = GetWebElementROProperty("SuccessFactors: Home","Org Chart - SuccessFactors","JobReqID","innertext")
+              ReqID= Trim(JobReq)
+              
+              'Write the Req Id in Data Table and Export
+           DataTable.Value("REQUISITION_ID", "Main_Sheet")=ReqID
+           DataTable.ExportSheet gTestDataPath & gDatasetFileName, "Main_Sheet"      
+ Create_Extended_Job_Requisition_EBS = ReqID          
+End Function
+
+Function FillJobRequisiton(ReqID)
+        Dim proxyName, proxyName1, firstName, lastName,objPage
+        Set objPage = Browser("SuccessFactors: Home").Page("SuccessFactors: Requisition")
+             'Move to the Requisiton 
+        Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+        Call ClickWebElement("SuccessFactors: Home","Org Chart - SuccessFactors","Home Page")
+           If WebButtonExists("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All JR") Then
+                   Call ClickWebButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All JR")    
+                   Wait 1
+                   Call ClickByAttribute("WebElement", "title", ReqID,0)
+            Else
+                  Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Click Job Req")
+           End If  
+           
+           'Fetch Proxy Name
+           proxyName = GetProxyName(Environment("Region"),DataTable_GetCellValue("PROXY_ROLE2", "Main_Sheet"))
+           proxyName1 = Split(proxyName," ")
+           firstName = proxyName1(0)
+           lastName = proxyName1(1)
+           
+           'Job Req Status
+           Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Requisition","Job Req Status Dropdown")
+           Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("JOB_REQUISITION_STATUS", "Main_Sheet"),"A")
+           
+           'New or Replacement
+           Call ClickWebElement("SuccessFactors: HomePage_RBS","Position Org Chart - SuccessFactors","New or Replacement")
+           Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("NEW_OR_REPLACEMENT", "Main_Sheet"),"A")
+           
+           'Desire Hire Date
+           Call  EnterTextWebNew("SuccessFactors: Manage Pending Hires","SuccessFactors: Requisition","Desired Hire Date",GetFutureDate(2))
+    
+            'Minimum Age
+        If Environment("Store") <> "AD" Then
+            Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Minimum Age")
+            Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(17, "Main_Sheet"),"A")
+        End If
+        
+        'Area of Expertise        
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Area of Expetise")
+        objPage.WebElement("xpath:=//button[@title='Area of Expertise']").Click
+           Call ClickWebElementByInnerText("SuccessFactors: HomePage_RBS","Position Org Chart - SuccessFactors",DataTable.Value("AREA_OF_EXPERTISE", "Main_Sheet"),"LI")
+               
+             'Level of Education
+           'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Level of Education")
+           objPage.WebElement("xpath:=//button[@aria-label='Level of Education']").Click
+           Call ClickWebElementByInnerText("SuccessFactors: HomePage_RBS","Position Org Chart - SuccessFactors",DataTable.Value("LEVEL_OF_EDUCATION", "Main_Sheet"),"LI")
+   
+           'Min hours
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Min hours")
+        objPage.WebElement("xpath:=//button[@title='Minimum hours per week']").Click
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("MINIMUM_HOURS", "Main_Sheet"),"LI")
+
+        'Max hours
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Max hours")
+        objPage.WebElement("xpath:=//button[@title='Maximum hours per week']").Click
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("MAXIMUM_HOURS", "Main_Sheet"),"LI")
+
+        'Contract Type 
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Contract Type")
+        objPage.WebElement("xpath:=//button[@title='Soort contract']").Click
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("CONTRACT_TYPE", "Main_Sheet"),"LI")
+
+        'Target Group
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Target Group")
+        objPage.WebElement("xpath:=//button[@aria-label='Target Group']").Click
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("TARGET_GROUP", "Main_Sheet"),"LI")
+
+        'Company Unit
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Company Unit")
+        objPage.WebElement("xpath:=//button[@aria-label='Company Unit']").Click
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("COMPANY_UNIT", "Main_Sheet"),"A")
+
+        'Function
+        If Environment("Store") <> "AD" Then
+            Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Function")
+            Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(24, "Main_Sheet"),"LI")
+        End If
+        
+        'Ahold Delhaize Site
+        If  Environment("Store") <> "AD"  Then
+            Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Ahold Delhaize Site")
+            Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(25, "Main_Sheet"),"LI")
+        End If
+        
+        'What we ask
+        objPage.WebElement("xpath:=//button[@aria-label='What we ask']").Click
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","What we ask")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("WHAT_WE_ASK", "Main_Sheet"),"SPAN")
+
+        'Job Type
+        objPage.WebElement("xpath:=//button[@aria-label='Job type']").Click        
+        'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Job Type")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("JOB_TYPE", "Main_Sheet"),"SPAN")
+        wait  10
+        
+        'AD Country
+        If Environment("Store") = "AD" Then
+            'Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","AD Country")
+            objPage.WebElement("xpath:=//button[@aria-label='AD Country']").Click
+            Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value("AD_COUNTRY", "Main_Sheet"),"SPAN")
+        End  If
+    
+        'Find Recruiter
+        Call FindRecruiter(firstName,lastName)
+         wait 10
+         
+         'Review and Confirm
+            Call ClickWebButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Requisition","Send For Review")
+            Call ClickWebButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Requisition","Send For Review Confirm")
+         
+         'Perform Proxy
+         Call performProxy(proxyName)
+End Function
+
+
+Function NotRequired()
+     If DataTable.Value(12, "Main_Sheet") <> "" Then
+           Call ClickWebElement("SuccessFactors: HomePage_RBS","Position Org Chart - SuccessFactors","New or Replacement")
+           Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(12, "Main_Sheet"),"A")
+      Else   
+             reportLog micFail, "The Dropdown Field 'New or Replacement' is mandatory.", "Dropdown value provided is blank."
+      End If
+      If DataTable.Value(5, "Main_Sheet") <> "" Then
+        Call  EnterTextWebNew("SuccessFactors: Manage Pending Hires","SuccessFactors: Requisition","Desired Hire Date",GetFutureDate(2))
+    End If
+    If DataTable.Value(17, "Main_Sheet") <> "" AND Environment("Region") <> "AD" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Minimum Age")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(17, "Main_Sheet"),"A")
+    End If
+    If DataTable.Value(8, "Main_Sheet") <> "" Then
+           Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Area of Expetise")
+           Call ClickWebElementByInnerText("SuccessFactors: HomePage_RBS","Position Org Chart - SuccessFactors",DataTable.Value(8, "Main_Sheet"),"LI")
+       Else   
+             reportLog micFail, "The Dropdown Field 'Area of Expertise' is mandatory.", "Dropdown value provided is blank."
+       End If
+       If DataTable.Value(20, "Main_Sheet") <> "" Then
+           Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Level of Education")
+           Call ClickWebElementByInnerText("SuccessFactors: HomePage_RBS","Position Org Chart - SuccessFactors",DataTable.Value(20, "Main_Sheet"),"LI")
+       Else   
+             reportLog micFail, "The Dropdown Field 'Level of Education' is mandatory.", "Dropdown value provided is blank."
+       End If
+    If DataTable.Value(18, "Main_Sheet") <> "" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Min hours")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(18, "Main_Sheet"),"LI")
+    End If
+    If DataTable.Value(19, "Main_Sheet") <> "" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Max hours")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(19, "Main_Sheet"),"LI")
+    End If
+    If DataTable.Value(22, "Main_Sheet") <> "" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Contract Type")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(22, "Main_Sheet"),"LI")
+    End If
+    If DataTable.Value(21, "Main_Sheet") <> "" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Target Group")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(21, "Main_Sheet"),"LI")
+    End If
+    If DataTable.Value(23, "Main_Sheet") <> "" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Company Unit")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(23, "Main_Sheet"),"A")
+    End If
+    If DataTable.Value(24, "Main_Sheet") <> "" AND Environment("Region") <> "AD" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Function")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(24, "Main_Sheet"),"LI")
+    End If
+    If DataTable.Value(25, "Main_Sheet") <> "" AND Environment("Region") <> "AD"  Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Ahold Delhaize Site")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(25, "Main_Sheet"),"LI")
+    End If
+    If DataTable.Value(26, "Main_Sheet") <> "" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","What we ask")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(26, "Main_Sheet"),"SPAN")
+    End If
+    If DataTable.Value(27, "Main_Sheet") <> "" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","Job Type")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition",DataTable.Value(27, "Main_Sheet"),"SPAN")
+    End If
+    wait  10
+    If Environment("Region") = "AD" Then
+        Call ClickWebButton("SuccessFactors: Home","SuccessFactors: Requisition","AD Country")
+        Call ClickWebElementByInnerText("SuccessFactors: Home","SuccessFactors: Requisition","Netherlands","SPAN")
+    End  If
+    Call FindRecruiter(DataTable.Value(13, "Main_Sheet"),DataTable.Value(14, "Main_Sheet"))
+     'Call ClickWebButton("SuccessFactors: Manage Pending Hires", "SuccessFactors: Requisition", "findRecruiter")
+     'Call ClickWebButton("SuccessFactors: Manage Pending Hires", "SuccessFactors: Requisition", "searchRecruiter")
+     wait 10
+        Call ClickWebButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Requisition","Send For Review")
+        Call ClickWebButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Requisition","Send For Review Confirm")
+     Call performProxy(DataTable.Value(11, "Main_Sheet"))
+End Function
+
+'****************************************************************************************************************************
+Public Function LoginSFApplication(dataRowNo)
+    Dim ObjBrowser,ObjWebButton,appUrl,strUserName,strPassword,strClient
+    Call GetLoginDetails(dataRowNo,appUrl,strUserName,strPassword,strClient)
+    'Call ClearChromeCache()
+    wait 2
+    Call LaunchWebApplicationChrome(appUrl)
+    wait 3    
+    Set ObjBrowser = Browser("SuccessFactors: Home").Page("SuccessFactors - ADQAPREV:")
+    
+    Browser("SuccessFactors: Home").Navigate appUrl
+    If strUserName <> "" OR strPassword <> "" Then
+        If ObjBrowser.Exist(2) Then
+            Set objWebEdit = ObjBrowser.WebEdit("type:=text","name:=j_username")
+            If objWebEdit.Exist(3) Then
+                   objWebEdit.Highlight
+                objWebEdit.set strUserName
+                reportLog micPass, "Set the field User Name", "User Name field  set with '"&strUserName&"' successfully."
+            Else
+                reportLog micFail, "Set the field User Name", "User Name field not found in the screen."
+            End If            
+            Set objWebEdit = ObjBrowser.WebEdit("type:=password","name:=j_password")
+            If objWebEdit.Exist(3) Then
+                objWebEdit.Highlight
+                objWebEdit.SetSecure strPassword
+                reportLog micPass, "Set the field Password", "Password field  set with '"&strPassword&"' successfully."
+            Else
+                reportLog micFail, "Set the field Password", "Password field not found in the screen."
+            End If
+            Set ObjWebButton = ObjBrowser.WebButton("type:=submit","name:=Log On")
+            If ObjWebButton.Exist(3) Then
+            
+                ObjWebButton.Highlight
+                ObjWebButton.Click
+                reportLog micPass, "Click the WebButton Submit" , "Submit Button clicked successfully."
+            Else
+                reportLog micFail, "Click the WebButton Submit", "Submit Button not found in the screen."
+            End If
+            wait 10
+        Else
+            reportLog micFail, "Set the WebEdit Field ", "No Browser is existed."
+        End If
+    Else
+        reportLog micWarning, "The Function Parameter not passed properly."  , "Check WebButton Function Parameter."
+    End If 
+    Set objWebEdit = Nothing
+    Set ObjBrowser = Nothing
+    Set ObjWebButton = Nothing
+End Function
+
+'*************************************************************************************************************************
+Public Function FindPositionCode()
+    Dim nodes, selector, spanObj,nodeDiv,i,pg,count,j,obj
+    Dim jobCode
+    Set pg = Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").Object
+    wait 10
+    Set nodes = pg.querySelectorAll("div.childContainer")
+    j=1
+    If nodes.Length=0 Then
+         Set obj=Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").WebElement("xpath:=//div[@id='orgchart']//div[contains(@class,'hoc-navigate-up')]/a[contains(@title,'Up One Level')]")
+         wait 5
+         obj.click
+         wait 10
+         Set pg = Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").Object
+        Set nodes = pg.querySelectorAll("div.childContainer")         
+    End If
+    For i = 0 To nodes.Length-1
+        Set nodeDiv = nodes(Cint(i))
+        selector = ".nodeContainer .position-title-section > div:first-child > span"
+        Set spanObj = nodeDiv.querySelector(selector)    
+        If Not spanObj Is Nothing Then
+            If Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").WebElement("xpath:=(//div[contains(@class,'childContainer')])["&CInt(j)&"]//div[contains(@class,'nodeContainer')]//div[contains(@class,'poc-icon-section')]/a[contains(@id,'icon:requisition')]").Exist(1) Then
+
+            Else
+                    jobCode = spanObj.innerText
+                    Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").WebElement("xpath:=(//div[contains(@class,'childContainer')])["&CInt(j)&"]//div[contains(@class,'nodeContainer')]//div[contains(@class,'poc-icon-section')]/a[contains(@id,'icon:to_be_hired')]","index:=0").Click
+                    Exit For
+            End If
+        End If
+        j=j+1
+    Next
+FindPositionCode=jobCode
+    
+End Function
+
+
+Public Function ClickJobCode(jobCode)
+    Dim nodes, selector, spanObj,nodeDiv,i,pg,count,j,obj
+    Dim jobCode1
+    Set pg = Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").Object
+    Set nodes = pg.querySelectorAll("div.childContainer")
+    j=1
+    If nodes.Length=0 Then
+         Set obj=Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").WebElement("xpath:=//div[@id='orgchart']//div[contains(@class,'hoc-navigate-up')]/a[contains(@title,'Up One Level')]")
+         wait 5
+         obj.click
+         wait 10
+         Set pg = Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").Object
+        Set nodes = pg.querySelectorAll("div.childContainer")        
+    End If
+    'Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").WebButton("acc_name:=To be hired for "&jobCode).Click
+    'Wait 6
+    For i = 0 To nodes.Length-1
+        Set nodeDiv = nodes(Cint(i))
+        selector = ".nodeContainer .position-title-section > div:first-child > span"
+        Set spanObj = nodeDiv.querySelector(selector)    
+        If Not spanObj Is Nothing Then
+            jobCode1 = spanObj.innerText
+            If jobCode1 = jobCode Then
+                    'jobCode = spanObj.innerText
+                    Browser("SuccessFactors: Home").Page("Org Chart - SuccessFactors").WebElement("xpath:=(//div[contains(@class,'childContainer')])["&CInt(j)&"]//div[contains(@class,'nodeContainer')]//div[contains(@class,'poc-icon-section')]/a[contains(@id,'icon:to_be_hired')]","index:=0").Click
+                    Exit For
+            End If
+        End If
+        j=j+1
+    Next
+    wait 2
+End Function
+'***********************************************************************************************************************************************
+
+Public Function Requisition_Approval_EBS(sScenarioName,iRowVal)
+    Dim recAdmin,recAdmin1
+     DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+     Header_footer_Xpath = "//span[text()="""&DataTable.Value("HEADER_FOOTER", "Main_Sheet")&"""]/ancestor::label"
+     recAdmin = GetProxyName(Environment.Value("Region"),DataTable_GetCellValue("PROXY_ROLE3", "Main_Sheet"))
+     Recruiting_Admin_Name_Xpath = "//ui5-suggestion-item-custom-sf-header[@title="""&recAdmin&"""]"
+    ' ReqID = "450688"
+    ReqID = DataTable_GetCellValue("REQUISITION_ID", "Main_Sheet")
+    recAdmin1 = Split(recAdmin," ")
+        Wait 4
+     If WebButtonExists("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All JR") Then
+           Call ClickWebButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All JR")
+        Wait 1           
+           Call ClickByAttribute("WebElement", "title", ReqID,0)
+         Else
+          Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Click Job Req")
+        End If
+     Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","Add Header And Footer")
+     Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","Select")
+     Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","External Posting Header")
+     Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","External Posting Desc")
+     Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","External Posting Footer")
+     Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","Internal Posting Desc")
+    Call EnterTextSAPEditInsideFrame("SuccessFactors: HomePage_RBS","Approve Requisition","Frame","Internal Job Posting Description Editor TextField","internal")
+    Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","External Posting Desc Second")
+        Call FindRecruitingAdmin(recAdmin1(0),recAdmin1(1))
+       Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","Approve job Requisition")
+       Call ClickWebButton("SuccessFactors: HomePage_RBS","Approve Requisition","Approve Job Requisition Confirm")
+End Function
+
+
+Public Function Apply_Job_Vacancy_EBS(ByVal sScenarioName,ByVal iRowVal)
+     DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+     If DataTable.Value(2, "Main_Sheet") = "GG" Then
+         Call Apply_Job_Vacancy_GG()
+     End If 
+      If DataTable.Value(2, "Main_Sheet") = "AH" Then
+         Call Apply_Job_Vacancy_AH(yopMail)
+     End If 
+      If DataTable.Value(2, "Main_Sheet") = "ETOS" Then
+         Call Apply_Job_Vacancy_ETOS()
+     End If 
+     ' If DataTable.Value(2, "Main_Sheet") = "AD" Then
+     If Environment("Store") = "AD" Then
+         Call Apply_Job_Vacancy_AD()
+     End If
+End Function
+
+Public Function Apply_Job_Vacancy_AD()
+    Dim firstName,lastName,phoneNo,mailId,obj
+    If WebButtonExists("Survey Landing Page","Homepage | CMS Serena","Accept") Then
+                   Call ClickWebButton("Survey Landing Page","Homepage | CMS Serena","Accept")    
+                   Wait 1
+            Else
+                  Wait 1
+           End If 
+    Set obj = Browser("Homepage_AH").Page("Career_Page").WebEdit("search")
+    WaitUntilElementExist(obj)
+    Call EnterTextWebNew("Homepage_AH","Career_Page","search",DataTable.Value("REQUISITION_ID", "Main_Sheet"))
+    Call ClickWebButton("Homepage_AH","Career_Page","To search")
+    Set obj = Browser("Homepage_AH").Page("Career_Page").Link("View job")
+    WaitUntilElementExist(obj)
+    Call ClickWebLink("Homepage_AH","Career_Page","View job")
+    Set obj = Browser("Homepage_AH").Page("Career_Page").Link("Apply")
+    WaitUntilElementExist(obj)
+    Call ClickWebLink("Homepage_AH","Career_Page","Apply")
+    firstName = "AutoTest"&GenerateRandomText(5)
+    DataTable.Value("EMP_FIRSTNAME", "Main_Sheet") = firstName
+    lastName = GenerateRandomText(5)
+    DataTable.Value("EMP_LASTNAME", "Main_Sheet") = lastName
+    Call EnterTextWebNew("Homepage_AH","Career_Page","firstname",firstName)
+    Call EnterTextWebNew("Homepage_AH","Career_Page","lastname", lastName)
+    phoneNo=GenerateNLPhoneNumber()
+    DataTable.Value("EMP_PHONENO", "Main_Sheet") = "'"&phoneNo
+    Call EnterTextWebNew("Homepage_AH","Career_Page","phone_number",phoneNo)
+    mailId=GenerateYopMail("AutoTest")
+    DataTable.Value("EMP_MAILID", "Main_Sheet") = mailId
+    Call EnterTextWebNew("Homepage_AH","Career_Page","email",mailId)
+    Call ClickWebEdit("Homepage_AH","Career_Page","UploadResume")
+    'Call ClickWebElement("Homepage_AH","Career_Page","UploadResume")
+    wait 2
+    Call SendKey("{ENTER}")
+    wait 5
+    'filePath = Environment("TestDir")&"\Resume.docx"
+    filePath = gTestDataPath &"Resume.docx"
+    Call UploadFile(filePath)
+    Call ClickWebButton("Homepage_AH","Career_Page","Apply")
+    DataTable.ExportSheet gTestDataPath & gDatasetFileName, "Main_Sheet"    
+    If Browser("Homepage_AH").Page("Career_Page").WebButton("Skip").Exist(5) Then
+        Call ClickWebButton("Homepage_AH","Career_Page","Skip")
+    End  If
+    If Browser("Homepage_AH").Page("Career_Page").WebButton("Verify").Exist(5) Then
+        Set webObj=Browser("Homepage_AH").Page("Career_Page").WebButton("Verify")
+        Call WaitUntilElementExist(webObj)
+        print "Captcha"
+        wait 60
+    End If
+    
+    If Browser("Homepage_AH").Page("Career_Page").WebElement("ApplicationSuccess").Exist(5) Then
+        ReportLog micPass, "Apply for Job vacancy", "Job is applied successfully"
+    Else
+        ReportLog micFail, "Apply for Job vacancy", "Job is not applied"
+    End If
+     Call CloseBrowser(1)
+    Call ClickWebButton("Survey Landing Page","Ahold| admin_dashboard","Send Applicants")
+    Set webObj=Browser("Survey Landing Page").Page("Ahold| admin_dashboard").WebElement("Applicants_has_been_sent")
+    Call WaitUntilElementExist(webObj)
+       'Call WebElementExists("Homepage_AH","Career_Page","Applicants_has_been_sent")
+       Call CloseAllBrowsers()
+     
+End Function
+
+Public Function Get_Noticed_AD(iRowVal,Url,strUsr,strPwd)
+    Dim maxWait, startTime,obj
+    maxWait = 900
+    Call LaunchUrl(iRowVal,Url)    
+    Set obj = Browser("Survey Landing Page").Page("Ahold| admin_dashboard").WebEdit("_username")
+    Call WaitUntilElementExist(obj)
+     Call EnterTextWebNew("Survey Landing Page","Ahold| admin_dashboard","_username",strUsr)
+        Call EnterPasswordWeb("Survey Landing Page","Ahold| admin_dashboard","_password",strPwd)    
+        Call ClickWebButton("Survey Landing Page","Ahold| admin_dashboard","Login")   
+        
+        '**********************************************************************************************************
+        Set obj = Browser("Survey Landing Page").Page("Ahold| admin_dashboard").WebButton("Synchronize")
+        Call WaitUntilElementExist(obj)
+        Call ClickWebButton("Survey Landing Page","Ahold| admin_dashboard","Synchronize")
+          Do 
+        wait 1        
+        If Browser("Survey Landing Page").Page("Ahold| admin_dashboard").WebElement("Vacancy have been synchronized").GetROProperty("visible")=False Then
+            Exit Do
+        End  If 
+        maxWait = maxWait-1
+    Loop Until maxWait<=0   
+ '**********************************************************************************************************    
+        Call ClickWebLink("Survey Landing Page","Ahold| admin_dashboard","View_website")
+ 
+End Function 
+
+
+Public Function GetNoticedUrl(ByVal iRowVal,ByRef strUrl, ByRef strUsr, ByRef  strPwd)
+    Dim rowCount, i, userRole, appName
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal    
+    userRole = DataTable.Value("GET_NOTICED_ROLE","Main_Sheet")
+    appName = DataTable.Value("GET_NOTICED_APP","Main_Sheet")
+    rowCount=DataTable.GetSheet("Login_Details_Global").GetRowCount
+    For i = 1 To rowCount
+        DataTable.GetSheet("Login_Details_Global").SetCurrentRow i
+        If DataTable.Value("DT_ENV", "Login_Details_Global")=Environment.Value("EnvName") Then
+            If DataTable.Value("DT_APP_NAME", "Login_Details_Global")= appName Then
+                If DataTable.Value("DT_REGION", "Login_Details_Global")= Environment.Value("Store") Then
+                    If DataTable.Value("DT_ROLE", "Login_Details_Global")= userRole Then
+                        strUrl = DataTable.Value("DT_URL", "Login_Details_Global")
+                        Exit For
+                    End  If                
+                End If            
+            End If    
+        End  If            
+    Next
+    
+    rowCount=DataTable.GetSheet("User_Credentials").GetRowCount
+    For i = 1 To rowCount
+        DataTable.GetSheet("User_Credentials").SetCurrentRow i
+        If DataTable.Value("DT_ENV", "User_Credentials")=Environment.Value("EnvName") Then
+            If DataTable.Value("DT_APP_NAME", "User_Credentials")= appName Then
+                If DataTable.Value("DT_REGION", "User_Credentials")= Environment.Value("Store") Then
+                    If DataTable.Value("DT_ROLE", "User_Credentials")= userRole Then
+                        strUsr = DataTable.Value("DT_USERNAME", "User_Credentials")
+                        strPwd = DataTable.Value("DT_PASSWORD", "User_Credentials")
+                        Exit For
+                    End  If                
+                End If            
+            End If    
+        End  If            
+    Next
+End Function
+
+Function GenerateNLPhoneNumber()
+    Dim mobilePrefix, randomNumber, finalNumber
+    mobilePrefix = "06"    ' Mobile numbers in NL start with 06 domestically
+    Randomize
+    randomNumber = Int((99999999 - 10000000 + 1) * Rnd + 10000000) '8-digit number
+    finalNumber = mobilePrefix &randomNumber
+GenerateNLPhoneNumber = finalNumber
+End Function
+
+Function GenerateYopMail(ByVal prefix)
+'Generates a unique YOPmail address 
+    Dim ts, rand, user
+    ' Timestamp: YYYYMMDD_HHMMSS
+    ts = Year(Now) & Right("0" & Month(Now), 2) & Right("0" & Day(Now),2) & Right("0"& Hour(Now),2) & Right("0" & Minute(Now),2) & Right("0" & Second(Now), 2)
+    ' 4-char random hex
+    Randomize
+    rand = Hex(Int(Rnd * 65535))
+    ' Build username (letters/digits/underscore only)
+    If prefix = "" Then
+        prefix = "qatest"
+    End If
+    user = prefix & "_" & ts & "_" & rand
+    GenerateYopMail = user & "@yopmail.com"
+End Function
+
+Function WaitUntilElementExist(WebElement)
+
+Dim maxTime
+maxTime = 80
+
+Do Until WebElement.Exist And maxTime > 0
+        wait(1)
+        maxTime = maxTime-1
+    Loop
+    
+End Function
+
+Function WaitUntilElementVisible(WebElement)
+
+Dim maxTime
+maxTime = 900
+
+Do Until WebElement.GetROProperty("visible") And maxTime > 0
+        wait(1)
+        maxTime = maxTime-1
+    Loop
+    
+End Function
+
+
+
+Function GenerateRandomText(Byval txtLength)
+    Dim charVal, i, strText
+    charVal = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    Randomize
+    For i = 1 To txtLength
+        strText = strText & Mid(charVal,Int(Rnd*Len(charVal))+1,1)
+    Next
+GenerateRandomText = strText
+End Function
+
+Public Function WebElementVisible(ByVal BrowserName,ByVal PageTitle,ByVal WebElementName)
+    Dim ObjBrowser,ObjWebElement
+    Set ObjBrowser = Browser(BrowserName).Page(PageTitle)
+    If ObjBrowser.Exist(10) Then
+        Set ObjWebElement = ObjBrowser.WebElement(WebElementName)
+        For secs = 1 To 10
+            If ObjWebElement.GetROProperty("visible")=True Then
+                                'ObjWebElement.Highlight
+                                WebElementVisible = true
+                        Exit For
+            Else
+                            WebElementVisible = false
+            End If        
+        Next
+    End  If
+End Function
+
+Function Offer_Approval_InitiateOnboarding_AD(ByVal sScenarioName,ByVal iRowVal)
+    Dim ReqID, textVal, textVal1, boaApprover, hrbpApprover
+    ReqID = DataTable.Value(3, "Main_Sheet") 
+     Wait 3
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Recruiting")
+     wait 10
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Filter Options")
+     If ReqID <> "" Then
+         Call EnterTextWebNew("SuccessFactors: Home","Job Requisitions - SuccessFactors","Job Requisition ID Text Box",ReqID)
+     Else   
+              reportLog micFail, "The WebEdit Field 'Job Req ID' is mandatory.", "WebEdit value provided is blank."
+     End If
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Update Screen")
+    Call ClickWebLink("SuccessFactors: Home","Job Requisitions - SuccessFactors","Candidates")
+    wait 10
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+     If DataTable.Value(4, "Main_Sheet") <> "" Then
+                 Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value(4, "Main_Sheet"))
+      Else   
+                 reportLog micFail, "The WebEdit Field 'name' is mandatory.", "WebEdit value provided is blank."
+       End If
+       Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+       Wait 2
+        Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+'    Call SelectWebList("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Status","Offer")
+'     Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Save")
+'      Wait 2
+      Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer")
+      Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+    If DataTable.Value(4, "Main_Sheet") <> "" Then
+        Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value(4, "Main_Sheet"))
+    Else   
+        reportLog micFail, "The WebEdit Field 'name' is mandatory.", "WebEdit value provided is blank."
+    End If
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+    Wait 2
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+    Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Take_Action")
+    Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer")
+     Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer Approval")
+     wait 60
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Start Date",Date)
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Contract Hours","9")
+Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","SalaryBase","1000")
+Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Type of Hire","External Hire")
+Call FindBOAApprover("","")
+'To fetch Approver details
+textVal = Browser("SuccessFactors: Manage Pending Hires").Page("Offer Approval: Ext").WebEdit("BOA Approver").GetROProperty("value")
+textVal1 = Split(textVal,",")
+boaApprover = trim(textVal1(0))
+hrbpApprover = GetWebElementROProperty("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","HRBPApprover","innertext")
+ Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Send For Approval")
+ Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Yes")
+ wait 20
+ Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Back to Candidate")
+ DataTable.Value(13, "Main_Sheet")=boaApprover
+ DataTable.Value(14, "Main_Sheet")=hrbpApprover
+DataTable.ExportSheet gTestDataPath & gDatasetFileName, "Main_Sheet"
+Call performProxy(boaApprover)
+
+If SAPUIButtonExists("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All") Then
+           Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All")    
+           Wait 5
+           Call ClickByAttribute("Webelement", "title", ReqID,0)
+           wait 10
+        Else
+          Call ClickWebElement("SuccessFactors: Home","Offer Approval","JobOffer")
+          wait 10
+ End If
+ Call ClickWebButton("SuccessFactors: Home","Offer Approval","Approve")
+wait 5
+Call ClickWebButton("SuccessFactors: Home","Offer Approval","Yes")
+wait 5
+
+Call performProxy(hrbpApprover)
+
+If SAPUIButtonExists("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All") Then
+           Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All")    
+           Wait 5
+           Call ClickByAttribute("Webelement", "title", ReqID,0)
+           wait 10
+        Else
+          Call ClickWebElement("SuccessFactors: Home","Offer Approval","JobOffer")
+          wait 10
+ End If
+ Call ClickWebButton("SuccessFactors: Home","Offer Approval","Approve")
+wait 5
+Call ClickWebButton("SuccessFactors: Home","Offer Approval","Yes")
+wait 5
+
+'To initiate Onboarding
+    Call performProxy(DataTable.Value(2, "Main_Sheet"))
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Recruiting")
+     wait 10
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Filter Options")
+     If ReqID <> "" Then
+         Call EnterTextWebNew("SuccessFactors: Home","Job Requisitions - SuccessFactors","Job Requisition ID Text Box",ReqID)
+     Else   
+              reportLog micFail, "The WebEdit Field 'Job Req ID' is mandatory.", "WebEdit value provided is blank."
+     End If
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Update Screen")
+    Call ClickWebLink("SuccessFactors: Home","Job Requisitions - SuccessFactors","Candidates")
+    wait 10
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+     If DataTable.Value(4, "Main_Sheet") <> "" Then
+                 Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value(4, "Main_Sheet"))
+      Else   
+                 reportLog micFail, "The WebEdit Field 'name' is mandatory.", "WebEdit value provided is blank."
+       End If
+       Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+       Wait 2
+        Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+        Call SelectWebList("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Status","Initiate Onboarding")
+ wait 1
+ Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Save")
+ wait 2
+Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Initiate Onboarding")
+             Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+             Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Take_Action")
+             wait 2
+                          Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Initiate Onboarding")
+             Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Confirm")
+             Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","OK")
+'Onboarding
+ Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+ wait 2
+Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Onboarding_New")
+wait 10
+Call ClickWebEdit("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","New_Hire_name")
+Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUITextEdit("Search for new hire").Set "AutoTestvdWnm"
+wait 2
+Call ClickByAttribute("Webelement", "innertext", "AutoTestvdWnm",0)
+wait 5
+Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go").Highlight
+Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go").Click
+wait 5
+Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go to the task details").Highlight
+Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go to the task details").Click
+wait 15
+textVar = GetWebElementROProperty("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Provide Personal Data","innertext")
+If textVar = "Provide Personal Data" Then
+    reportLog micPass, "Verify the New Hire Details " , "'Provide Personal Data' text is present"
+Else
+    reportLog micFail,"Verify the New Hire Details" , "'Provide Personal Data' text is present"
+End If
+Call CloseAllBrowsers()
+
+'Email Validation
+
+Call LaunchWebApplicationChrome(gYopMail) 
+wait 10
+
+Browser("SuccessFactors: Manage Pending Hires").Page("YOPmail - Disposable Email").WebEdit("Login").Set ""
+Browser("SuccessFactors: Manage Pending Hires").Page("YOPmail - Disposable Email").WebEdit("Login").Set "AutoTest_20251129211443_230@yopmail.com"
+wait 2
+Browser("SuccessFactors: Manage Pending Hires").Page("YOPmail - Disposable Email").WebButton("Next").Click
+wait 5
+linkVal = Browser("SuccessFactors: Manage Pending Hires").Page("Inbox").Frame("ifmail").Link("link").GetROProperty("href")
+Call CloseAllBrowsers()
+Call LaunchWebApplicationChrome(linkVal) 
+wait 20
+
+Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink").SAPUIPassword("SAPUIPassword").SetSecure "frH12345@321"
+Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink").SAPUIPassword("SAPUIPassword_Reconfirm").SetSecure "frH12345@321"
+Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink").SAPUIButton("Doorvoeren").Click
+'Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink").SAPUIButton("OK").Click
+wait 2
+Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink").SAPUIButton("Ga terug naar Aanmelding.").Click
+wait 5
+Browser("SuccessFactors: Manage Pending Hires").Page("Login - SAP SuccessFactors").WebEdit("User Name").Set "AutoTest_20251129211443_230@yopmail.com"
+Browser("SuccessFactors: Manage Pending Hires").Page("Login - SAP SuccessFactors").SAPUIPassword("SAPUIPassword").SetSecure "frH12345@321"
+Browser("SuccessFactors: Manage Pending Hires").Page("Login - SAP SuccessFactors").SAPUIButton("Log in").Click
+wait 10
+
+Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","PersonalDetailsEdit")
+wait 10
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").SAPUIButton("Aan de slag").Click
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").WebEdit("Geboortedatum").Set "30 nov 1990"
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").WebEdit("Persoonsnummer").Set GenerateUniqueBSN()
+
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").WebEdit("Uitgiftedatum").Set "30 nov 1995"
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").SAPUIButton("DocumentButton").Click
+wait 5
+Call ClickByAttribute("Webelement", "innertext", "ID kaart",0)
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").WebEdit("Documentnummer").Set "987647578"
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").SAPUIButton("Doorgaan").Click
+If Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").WebButton("Sluiten").Exist(3) Then
+    Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").WebButton("Sluiten").Click
+End If
+
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").WebEdit("Voorletter(s)").Set "Auto"
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").SAPUIButton("Nationaliteit").Click
+wait 5
+Call ClickByAttribute("Webelement", "innertext", "Nederlands",0)
+Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame").SAPUIButton("Geslacht").Click
+wait 5
+Call ClickByAttribute("Webelement", "innertext", "Man",0)
+
+End Function
+
+
+Function Offer_Approval_InitiateOnboarding(ByVal sScenarioName,ByVal iRowVal)
+
+
+End  Function
+
+Function OfferApproval(ByVal sScenarioName,ByVal iRowVal)
+    Dim ReqID, textVal, textVal1, boaApprover, hrbpApprover,obj,minSalary,salaryBase,firstName,lastName,offertemp
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    ReqID = DataTable.Value("REQUISITION_ID", "Main_Sheet") 
+     Wait 3
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Recruiting")
+     wait 10
+     Set obj = Browser("SuccessFactors: Home").Page("Job Requisitions - SuccessFactors").WebButton("Filter Options")
+     Call WaitUntilElementVisible(obj)
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Filter Options")
+     Call EnterTextWebNew("SuccessFactors: Home","Job Requisitions - SuccessFactors","Job Requisition ID Text Box",ReqID)
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Update Screen")
+     wait 7
+    Call ClickWebLink("SuccessFactors: Home","Job Requisitions - SuccessFactors","Candidate")
+    wait 10
+     Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").WebButton("Filter Options")
+     Call WaitUntilElementExist(obj)      
+      Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").Link("ViewActiveCandidates")
+     If obj.Exist(5) Then
+          Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","ViewActiveCandidates")
+     End If
+     wait 10
+     Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").WebButton("Filter Options")
+     Call WaitUntilElementExist(obj)
+     Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+    Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"))
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+      Wait 5
+     Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")     
+     wait 10
+    Call SelectWebList("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Status","Offer")
+     Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Save")
+      Wait 2
+      Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer")
+      Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+    Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"))
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+    Wait 2
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+    Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Take_Action")
+    Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer")
+     Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer Approval")
+     wait 20 
+     
+     offertemp = GetWebListROProperty("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Offer Template","value")
+    If Instr(offertemp,"Select")>0 Then
+        Call ClickWebList("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Offer Template")
+        Wait 2
+        'Call ClickByAttribute("Webelement", "title",DataTable.Value("OFFER_TEMPLATE", "Main_Sheet"),0)
+        Call SelectWebList("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Offer Template","NL HQ Offer Form")
+    Else
+        Wait 1
+    End If
+
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Start Date",GetTodayDateFormatted())
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Contract Hours",DataTable.Value("CONTRACT_HOURS", "Main_Sheet"))
+    minSalary = GetWebElementROProperty("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","SalaryMin","innertext")
+    If minSalary="" Then
+        Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","SalaryBase",DataTable.Value("SALARY_BASE", "Main_Sheet"))
+    Else
+        Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","SalaryBase",minSalary+1)
+    End If
+    
+    
+    Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Probation Period waved")
+    wait 2
+    Call ClickByAttribute("Webelement", "title",DataTable.Value("PROBATION_PERIOD", "Main_Sheet"),0)
+    
+    
+    'Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Type of Hire",DataTable.Value("TYPE_HIRE", "Main_Sheet"))
+    Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","TypeOfHire")
+    wait 2
+    Call ClickByAttribute("Webelement", "title",DataTable.Value("TYPE_HIRE", "Main_Sheet"),0)
+    
+    hrbpApprover = GetWebElementROProperty("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","HRBPApprover","innertext")
+    print "hrbpApprover="&hrbpApprover
+    Call FindBOAApprover("","")
+    'To fetch Approver details
+    textVal = Browser("SuccessFactors: Manage Pending Hires").Page("Offer Approval: Ext").WebEdit("BOA Approver").GetROProperty("value")
+    textVal1 = Split(textVal,",")
+    boaApprover = trim(textVal1(0))
+     Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Send For Approval")
+     Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Yes")
+     wait 20
+     Set obj = Browser("SuccessFactors: Manage Pending Hires").Page("Offer Approval: Ext").WebButton("Back to Candidate")
+     Call WaitUntilElementExist(obj)
+     Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Back to Candidate")
+      DataTable.Value("BOA_APPROVER", "Main_Sheet")=boaApprover
+     DataTable.Value("HRBP_APPROVER", "Main_Sheet")=hrbpApprover
+    DataTable.ExportSheet gTestDataPath & gDatasetFileName, "Main_Sheet"
+
+    firstName = DataTable.Value("EMP_FIRSTNAME", "Main_Sheet")
+    lastName = DataTable.Value("EMP_LASTNAME", "Main_Sheet")
+    Call performProxy(boaApprover)
+
+    If SAPUIButtonExists("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All") Then
+           Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All")    
+           Wait 5
+           Call ClickByAttribute("Webelement", "title", firstName & " " & lastName,0)
+           wait 1
+        Else
+          Call ClickWebElement("SuccessFactors: Home","Offer Approval","JobOffer")
+       wait 1
+     End If
+     Set obj = Browser("SuccessFactors: Home").Page("Offer Approval").WebButton("Approve")
+    Call WaitUntilElementExist(obj)
+     Call ClickWebButton("SuccessFactors: Home","Offer Approval","Approve")
+    wait 5
+    Call ClickWebButton("SuccessFactors: Home","Offer Approval","Yes")
+    wait 15
+
+    Call performProxy(hrbpApprover)
+
+    If SAPUIButtonExists("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All") Then
+           Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","SuccessFactors: Home","View All")    
+           Wait 5
+            Call ClickByAttribute("Webelement", "title", firstName & " " & lastName,0)
+           wait 1
+        Else
+          Call ClickWebElement("SuccessFactors: Home","Offer Approval","JobOffer")
+          wait 1
+     End If
+     Set obj = Browser("SuccessFactors: Home").Page("Offer Approval").WebButton("Approve")
+    Call WaitUntilElementExist(obj)
+     Call ClickWebButton("SuccessFactors: Home","Offer Approval","Approve")
+    wait 5
+    Call ClickWebButton("SuccessFactors: Home","Offer Approval","Yes")
+    wait 15
+    Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Back to Candidate")
+End Function
+
+Function OfferApproval_Simplified(ByVal sScenarioName,ByVal iRowVal)
+    Dim ReqID, textVal, textVal1, boaApprover, hrbpApprover,obj,minSalary,salaryBase,firstName,lastName,offertemp
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    ReqID = DataTable.Value("REQUISITION_ID", "Main_Sheet") 
+     Wait 3
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Recruiting")
+     wait 10
+     Set obj = Browser("SuccessFactors: Home").Page("Job Requisitions - SuccessFactors").WebButton("Filter Options")
+     Call WaitUntilElementVisible(obj)
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Filter Options")
+     Call EnterTextWebNew("SuccessFactors: Home","Job Requisitions - SuccessFactors","Job Requisition ID Text Box",ReqID)
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Update Screen")
+     wait 7
+    Call ClickWebLink("SuccessFactors: Home","Job Requisitions - SuccessFactors","Candidate")
+    wait 10
+     Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").WebButton("Filter Options")
+     Call WaitUntilElementExist(obj)      
+      Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").Link("ViewActiveCandidates")
+     If obj.Exist(5) Then
+          Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","ViewActiveCandidates")
+     End If
+     wait 10
+     Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").WebButton("Filter Options")
+     Call WaitUntilElementExist(obj)
+     Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+    Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"))
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+      Wait 5
+     Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")     
+     wait 10
+    Call SelectWebList("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Status","Offer")
+     Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Save")
+      Wait 2
+      Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer")
+      Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+    Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"))
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+    Wait 2
+    Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+    Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Take_Action")
+    Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer")
+     Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Offer Approval")
+     wait 20 
+     
+     offertemp = GetWebListROProperty("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Offer Template","value")
+    If Instr(offertemp,"Select")>0 Then
+        Call ClickWebList("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Offer Template")
+        Wait 2
+        Call ClickByAttribute("Webelement", "title",DataTable.Value("OFFER_TEMPLATE", "Main_Sheet"),0)
+        'Call SelectWebList("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Offer Template","NL HQ Offer Form")
+    Else
+        Wait 1
+    End If
+    'start date
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Start Date",GetTodayDateFormatted())
+    'Age now
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Age Now",DataTable.Value("AGE_NOW", "Main_Sheet"))
+    'Age at start date
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Age at start date",DataTable.Value("AGE_AT_START", "Main_Sheet"))
+    'contract hours per period
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Contract Hours per period",DataTable.Value("AGE_AT_START", "Main_Sheet"))
+    'contract type
+    Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Contract Type")
+    wait 2
+    Call ClickByAttribute("Webelement", "title",DataTable.Value("JOB_TYPE", "Main_Sheet"),0)
+    'Probation period
+    Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Probation Period waved")
+    wait 2
+    Call ClickByAttribute("Webelement", "title",DataTable.Value("PROBATION_PERIOD", "Main_Sheet"),0)
+    
+    'Type of Hire
+    Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","TypeOfHire")
+    wait 2
+    Call ClickByAttribute("Webelement", "title",DataTable.Value("TYPE_HIRE", "Main_Sheet"),0)
+    
+     Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Send For Approval")
+     Call ClickWebButton("SuccessFactors: Manage Pending Hires","Offer Approval: Ext","Yes")
+     wait 20
+ 
+     Call ClickWebButton("SuccessFactors: Home","Offer Approval","Approve")
+    wait 5
+    Call ClickWebButton("SuccessFactors: Home","Offer Approval","Yes")
+    wait 5
+End Function
+
+Public Function GetTodayDateFormatted()
+    Dim todayDate
+    todayDate = Right("0" & Month(Date), 2) & "/" & _
+                Right("0" & Day(Date), 2) & "/" & _
+                Year(Date)
+    GetTodayDateFormatted = todayDate
+End Function
+
+Public Function ClickSAPUIButton(ByVal BrowserName, ByVal PageTitle, ByVal SAPUIButtonName)
+Dim ObjBrowser, ObjSAPUIButton
+If BrowserName <> "" And PageTitle <> "" Then
+'Get the browser and page object
+Set ObjBrowser = Browser(BrowserName).Page(PageTitle)
+'Get the SAPUI button object
+Set ObjSAPUIButton = ObjBrowser.SAPUIButton(SAPUIButtonName).Object
+'Scroll into view
+        ObjSAPUIButton.scrollIntoView True
+'Check if button is clickable
+If Not IsNull(ObjSAPUIButton.onclick) Then
+            ObjSAPUIButton.Highlight
+            ObjSAPUIButton.Click
+            reportLog micPass, "Click the SAPUI Button '" & SAPUIButtonName & "'.", "SAPUI Button clicked successfully."
+Else
+            reportLog micFail, "Click the SAPUI Button '" & SAPUIButtonName & "'.", "SAPUI Button not found or not clickable."
+End If
+Else
+        reportLog micWarning, "The Function Parameter passed is empty.", "Check Browser or Page Title Function Parameter."
+End If
+'Release objects
+Set ObjBrowser = Nothing
+Set ObjSAPUIButton = Nothing
+End Function 
+'***************************************************************************************************************
+Function InitiateOnboarding(ByVal sScenarioName,ByVal iRowVal)
+    'To initiate Onboarding
+    Dim ReqID,obj,proxyName
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    ReqID = DataTable.Value("REQUISITION_ID", "Main_Sheet")    
+    proxyName = GetProxyName(Environment.Value("Region"),DataTable_GetCellValue("PROXY_ROLE2", "Main_Sheet")) 
+    Call performProxy(proxyName) 'To proxy user    
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")    
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Recruiting")
+     wait 1
+     Set obj = Browser("SuccessFactors: Home").Page("Job Requisitions - SuccessFactors").WebButton("Filter Options")
+     Call WaitUntilElementExist(obj)
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Filter Options")
+     Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Filter Options")
+    Call EnterTextWebNew("SuccessFactors: Home","Job Requisitions - SuccessFactors","Job Requisition ID Text Box",ReqID)
+    Call ClickWebButton("SuccessFactors: Home","Job Requisitions - SuccessFactors","Update Screen")
+    wait 10
+    Call ClickWebLink("SuccessFactors: Home","Job Requisitions - SuccessFactors","Candidate")
+    wait 1
+    Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").WebButton("Filter Options")
+     Call WaitUntilElementExist(obj)    
+      Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").Link("ViewActiveCandidates")
+     If obj.Exist(5) Then
+          Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","ViewActiveCandidates")
+     End If
+     wait 2
+     Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").WebButton("Filter Options")
+     Call WaitUntilElementExist(obj)
+     Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Filter Options")
+    Call EnterTextWebNew("SuccessFactors: Home","Candidate Workbench: Winkelmanager","name",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"))
+     Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Apply")
+     Wait 2
+      Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+      Set obj = Browser("SuccessFactors: Home").Page("Candidate Workbench: Winkelmanager").WebList("Candidate_Status")
+     Call WaitUntilElementExist(obj)
+      Call SelectWebList("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Status","Initiate Onboarding")
+     wait 1
+     Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Save")
+     wait 2
+    Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Initiate Onboarding")
+     Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Candidate_Name")
+     Call ClickWebElement("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Take_Action")
+      wait 2
+      Call ClickWebLink("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Initiate Onboarding")
+       Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","Confirm")
+      Call ClickWebButton("SuccessFactors: Home","Candidate Workbench: Winkelmanager","OK")
+'Onboarding
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+     wait 2
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Onboarding_New")
+    wait 5
+    Set obj = Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUITextEdit("Search for new hire")
+     Call WaitUntilElementExist(obj)
+     Call WaitUntilElementVisible(obj)
+     wait 25
+    Call EnterSAPUITextEdit("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Search for new hire",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"))
+    'Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUITextEdit("Search for new hire").Set "AutoTestvdWnm"
+    wait 2
+    Call ClickByAttribute("Webelement", "innertext",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"),0)
+    wait 1
+    Set obj = Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go")
+     Call WaitUntilElementExist(obj)
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go").Highlight
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go").Click
+    wait 5
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go to the task details").Highlight
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go to the task details").Click
+    wait 15
+    textVar = GetWebElementROProperty("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Provide Personal Data","innertext")
+    If textVar = "Provide Personal Data" Then
+        reportLog micPass, "Verify the New Hire Details " , "'Provide Personal Data' text is present"
+    Else
+        reportLog micFail,"Verify the New Hire Details" , "'Provide Personal Data' text is present"
+    End If
+    Call CloseAllBrowsers()
+End Function
+
+
+'************************************************************************************************************
+
+Public Function EnterSAPUITextEdit(ByVal BrowserName,ByVal PageTitle,ByVal WebElementName,ByVal WebTextValue)
+    Dim ObjBrowser 
+    If BrowserName <> ""  Then
+        Set ObjBrowser = Browser(BrowserName).Page(PageTitle)
+        If ObjBrowser.Exist(10) Then
+            Set objWebEdit = ObjBrowser.SAPUITextEdit(WebElementName)
+            If objWebEdit.Exist(10) Then
+                objWebEdit.set WebTextValue
+                reportLog micPass, "Set the WebEdit Field '"&WebElementName&"'.", "WebEdit set with '"&WebTextValue&"' successfully."
+            Else
+                reportLog micFail, "Set the WebEdit Field '"&WebElementName&"'.", "not found in the screen."
+            End If
+        Else
+            reportLog micFail, "Set the WebEdit Field '"&WebTextName&"'.", "No Browser is existed."
+        End If
+    Else
+            reportLog micWarning, "Set the WebEdit Field '"&WebTextName&"'.", "WebTextBox parameter not passed properly."
+    End If
+    Set objWebEdit = Nothing
+    Set ObjBrowser = Nothing
+End  Function
+
+'************************************************************************************************************
+Function EmailValidationAndProfileCreation(ByVal sScenarioName,ByVal iRowVal)
+    Dim objPage, objElement, email,bsn,iban
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    email=DataTable.Value("EMP_MAILID", "Main_Sheet")
+    Call LaunchWebApplicationChrome(gYopMail) 
+    print "YopMailPage"
+    wait 1
+    Set objPage = Browser("SuccessFactors: Manage Pending Hires").Page("YOPmail - Disposable Email")
+    'Browser("SuccessFactors: Manage Pending Hires").Refresh
+    wait 3
+    Set objElement = objPage.WebEdit("Login")
+    'Call WaitUntilElementExist(objElement)
+    Browser("SuccessFactors: Manage Pending Hires").Page("YOPmail - Disposable Email").WebEdit("Login").Set ""
+    Browser("SuccessFactors: Manage Pending Hires").Page("YOPmail - Disposable Email").WebEdit("Login").Set email
+    wait 2
+    Browser("SuccessFactors: Manage Pending Hires").Page("YOPmail - Disposable Email").WebButton("Next").Click
+    wait 1
+    If Browser("SuccessFactors: Manage Pending Hires").Page("Inbox").Frame("ifmail").Link("link").Exist(10) Then
+        reportLog micPass, "YOPmail Login Validation", "YOPmail Login is successful"
+    Else
+        reportLog micFail, "YOPmail Login Validation", "YOPmail Login is unsuccessful"
+    End If
+    linkVal = Browser("SuccessFactors: Manage Pending Hires").Page("Inbox").Frame("ifmail").Link("link").GetROProperty("href")
+    If linkVal<>"" Then
+        reportLog micPass, "YOPmail Login Validation", "Copied Profile validation link successfully"
+    Else
+        reportLog micFail, "YOPmail Login Validation", "No Profile validation link captured"
+    End If
+    DataTable.Value("PROFILE_LINK", "Main_Sheet")=linkVal        
+    Call CloseAllBrowsers()
+    Call GenerateBSNIBANNL(bsn,iban,DataTable.Value("BANK_NAME", "Main_Sheet"))
+    DataTable.Value("BSN", "Main_Sheet")="'"&bsn
+    DataTable.Value("IBAN", "Main_Sheet")=iban
+    DataTable.ExportSheet gTestDataPath & gDatasetFileName, "Main_Sheet"
+    Call ProfileCreation(iRowVal,linkVal)
+End Function
+
+Function ProfileCreation_Ref(ByVal iRowVal,linkVal)
+    Dim objPage, objElement,password,email    
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    'linkVal = DataTable.Value("PROFILE_LINK", "Main_Sheet")
+    password = DataTable.Value("USER_PASS", "Main_Sheet")
+    email=DataTable.Value("EMP_MAILID", "Main_Sheet")
+    Call LaunchWebApplicationChrome(linkVal) 
+    wait 5
+    Set objPage = Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink")
+    Set objElement = objPage.SAPUIPassword("SAPUIPassword")
+    Call WaitUntilElementExist(objElement)
+    objPage.SAPUIPassword("SAPUIPassword").SetSecure password
+    objPage.SAPUIPassword("SAPUIPassword_Reconfirm").SetSecure password
+    objPage.SAPUIButton("Doorvoeren").Click
+    'Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink").SAPUIButton("OK").Click
+    wait 2
+    Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink").SAPUIButton("Ga terug naar Aanmelding").Click
+    wait 1
+    If Browser("SuccessFactors: Manage Pending Hires").Page("Login - SAP SuccessFactors").WebEdit("User Name").Exist(10) Then
+        reportLog micPass, "Set password for User Profile", "Password Set is successful"
+    Else
+        reportLog micFail, "Set password for User Profile", "Password Set is unsuccessful"
+    End If
+    Set objPage = Browser("SuccessFactors: Manage Pending Hires").Page("Login - SAP SuccessFactors")
+    objPage.WebEdit("User Name").Set email
+    objPage.SAPUIPassword("SAPUIPassword").SetSecure password
+    objPage.SAPUIButton("Log in").Click
+    wait 2
+    If Browser("SuccessFactors: Home").Page("SuccessFactors: Home").WebElement("PersonalDetailsEdit").Exist(10) Then
+        reportLog micPass, "User Profile Login validation", "User Login is successful"
+    Else
+        reportLog micFail, "User Profile Login validation", "User Login is unsuccessful"
+    End If
+    
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","PersonalDetailsEdit")
+    wait 2
+    Set objPage = Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame")
+    Set objElement = objPage.SAPUIButton("Aan de slag")
+    Call WaitUntilElementExist(objElement)
+    objPage.SAPUIButton("Aan de slag").Click
+    objPage.WebEdit("Geboortedatum").Set DataTable.Value("BIRTH_DATE", "Main_Sheet")
+    objPage.WebEdit("Persoonsnummer").Set DataTable.Value("BSN", "Main_Sheet")
+    objPage.WebEdit("Uitgiftedatum").Set DataTable.Value("ISSUE_DATE", "Main_Sheet")
+    'objPage.SAPUIButton("DocumentButton").Click
+    objPage.SAPUIList("DocumentType").Select "ID kaart"
+    wait 5
+    Call ClickByAttribute("Webelement", "innertext", "ID kaart",0)
+    objPage.WebEdit("Documentnummer").Set DataTable.Value("DOC_NO", "Main_Sheet")
+    objPage.SAPUIButton("Doorgaan").Click
+    If objPage.WebButton("Sluiten").Exist(3) Then
+        objPage.WebButton("Sluiten").Click
+    End If
+    objPage.WebEdit("Voorletter(s)").Set DataTable.Value("EMP_INITIAL", "Main_Sheet")
+    'objPage.SAPUIButton("Nationaliteit").Click
+    'Nationality
+    objPage.WebEdit("Nationaliteit").Set DataTable.Value("NATIONALITY", "Main_Sheet")
+    wait 10
+    Call ClickByInnerTextInFrame(0,"getIframeId",DataTable.Value("NATIONALITY", "Main_Sheet"))
+    'Call ClickByAttribute("Webelement", "title", DataTable.Value("NATIONALITY", "Main_Sheet"),0)
+    'Gender
+    objPage.WebEdit("Geslacht").Click
+    wait 1
+    objPage.WebEdit("Geslacht").Set DataTable.Value("GENDER", "Main_Sheet")
+    wait 5
+    Call ClickByAttribute("Webelement", "title", DataTable.Value("GENDER", "Main_Sheet"),0)    
+    'Mode of Transport
+    objPage.WebEdit("Vervoermiddel").Click
+    wait 1
+    objPage.WebEdit("Vervoermiddel").Set DataTable.Value("TRANSPORT_MODE", "Main_Sheet")
+    wait 5
+    Call ClickByAttribute("Webelement", "title", DataTable.Value("TRANSPORT_MODE", "Main_Sheet"),0)
+    'Street
+    objPage.WebEdit("Straat").Click
+    wait 1
+    objPage.WebEdit("Straat").Set DataTable.Value("STREET", "Main_Sheet")
+    'HOUSENO
+    'objPage.WebEdit("Huisnummer").Click
+    'wait 1
+    objPage.WebEdit("Huisnummer").Set DataTable.Value("HOUSENO", "Main_Sheet")
+    'Postal Code
+    objPage.WebEdit("Postcode").Set DataTable.Value("POSTALCODE", "Main_Sheet")
+    'City
+    objPage.WebEdit("Plaats").Set DataTable.Value("CITY", "Main_Sheet")
+    'Telephone 
+    objPage.WebEdit("Telefoonnummer").Set DataTable.Value("EMP_PHONENO", "Main_Sheet")    
+    'Primary Contact
+    'objPage.SAPUIButton("Weergeven/verbergen").Click
+    
+            objPage.WebButton("PrimaryContact").Click
+            wait 2
+        objPage.WebEdit("Naam").Set DataTable.Value("PRIMARY_NAME", "Main_Sheet")
+
+
+    
+    objPage.WebEdit("Relatie").Set DataTable.Value("RELATION", "Main_Sheet")
+    wait 5
+    Call ClickByAttribute("Webelement", "title", DataTable.Value("RELATION", "Main_Sheet"),0)    
+    objPage.WebEdit("Telefoon").Set DataTable.Value("PRIMARY_CONTACT", "Main_Sheet")
+    objPage.WebEdit("Primary").Set "Ja"
+    wait 5
+    Call ClickByAttribute("Webelement", "title", "Ja",0)
+    'IBAN
+    objPage.WebEdit("Persoonlijke_IBAN").Set DataTable.Value("IBAN", "Main_Sheet")
+    objPage.SAPUIButton("Doorvoeren").Click
+    wait 3
+    objPage.SAPUIButton("Bevestigen").Click
+    wait 5
+    If objPage.SAPUIDialog("Geslaagd").Exist(30) Then
+        textVal = objPage.SAPUIDialog("Geslaagd").GetROProperty("outertext")
+        If Instr(textVal,"Jouw gegevens zijn ingediend") > 0 Then
+            objPage.SAPUIButton("OK").Click
+            reportLog micPass, "User Profile details update", "User details are updated successfully"    
+        Else
+            reportLog micFail, "User Profile details update", "User details are not updated"            
+        End If
+        wait 5
+    End  If
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Goed gedaan") Then
+        reportLog micPass, "User Profile details update", "User details are updated successfully"    
+    Else
+            reportLog micFail, "User Profile details update", "User details are not updated"            
+    End If
+
+Set objPage=Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding")
+'Second Page update
+wait 15
+objPage.WebElement("Deadline").Click
+wait 5
+If WebElementExistsWithoutWait("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Laptop") Then   
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Laptop")
+   wait 2
+   Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Laptop keuze")
+   Call ClickByAttributeInFrame("Webelement", "innertext", DataTable.Value("LAPTOP_TYPE", "Main_Sheet"),0,"getIframeId")
+   Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+   wait 10
+End If
+
+If WebElementExistsWithoutWait("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Telefoonvoorkeur") Then  
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Telefoonvoorkeur")
+   Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Business phone preference")
+   Call ClickByAttributeInFrame("Webelement", "innertext",DataTable.Value("PH_TYPE", "Main_Sheet"),0,"getIframeId")
+   Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","nummerbehoud")
+   Call ClickByAttributeInFrame("Webelement", "innertext", "Ja",0,"getIframeId")
+   Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+   wait 10
+End If
+
+'Third Page Update
+If WebElementExistsWithoutWait("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Documenten") Then   
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Documenten")
+   Call ClickSAPUIButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame",DataTable.Value("DOCUMENT", "Main_Sheet"))
+  Call ClickByAttributeInFrame("Webelement", "innertext", "Ja",0,"getIframeId")
+  wait 10
+  Call ClickWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Uploaden1")
+  Wait 2
+  Call PressKey("Mercury.DeviceReplay",28)
+  uFilePath = gTestDataPath & "UFTOne.png"
+  Call UploadFile(uFilePath)
+  Wait 3
+  Call PressKeyByName("WScript.Shell","{TAB}")
+  Wait 2
+  Call PressKey("Mercury.DeviceReplay",28)
+  uFilePath = gTestDataPath & "UFTOne.png"
+  Call UploadFile(uFilePath)
+  Wait 2
+   Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+   wait 10
+End If
+
+'Fourth Page update
+If WebElementExistsWithoutWait("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Loonbelastingverklaring") Then
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Loonbelastingverklaring")
+   Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","loonheffingskorting")
+   Call ClickByAttributeInFrame("Webelement", "innertext", "Ja",0,"getIframeId")
+    Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+    wait 3
+End If
+
+
+Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+    wait 3
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Success_Msg") Then
+        reportLog micPass,"Personal details update","Personal details are updated successfully"
+        Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Success_Ok")
+        wait 5
+    Else
+        reportLog micFail,"Personal details update","Personal details are not updated"
+    End If
+    
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Goed gedaan") Then
+            reportLog micPass, "User Profile details update", "User details are updated successfully"    
+        Else
+                reportLog micFail, "User Profile details update", "User details are not updated"            
+    End If
+    Call CloseAllBrowsers()
+End Function
+
+Function GenerateUniqueBSN()
+     Dim weights, digits(8),i,sum,d8,bsn,BSNStore
+     Set BSNStore = CreateObject("Scripting.Dictionary")
+     weights = Array(9,8,7,6,5,4,3,2,-1)
+     Randomize
+     Do
+         sum = 0
+         For i = 0 To 7
+             digits(i) = Int(Rnd()*10)
+             If i=0 And digits(0)=0 Then
+                 digits(0) = 1+ Int(Rnd()*8)
+             End If
+             sum = sum + digits(i) * weights(i)
+         Next    
+    d8 = sum Mod 11
+    If d8<=9 Then
+        bsn = ""
+        For i = 0 To 7
+            bsn = bsn & CStr(digits(i))
+        Next
+        bsn = bsn & CStr(d8)
+        If Not BSNStore.Exists(bsn) Then
+            BSNStore.Add bsn, True
+            Exit Do
+        End If
+    End If
+Loop
+GenerateUniqueBSN = bsn
+End  Function
+
+Function GenerateBSNIBANNL(ByRef bsn,ByRef iban,ByVal bankName)
+    Dim obj
+    Call LaunchWebApplicationChrome(gBsn)
+    Set obj=Browser("Survey Landing Page").Page("Testnummers.nl")
+    
+    'BSN
+    obj.WebList("SoortNummer").Select "BSN"
+    obj.WebButton("Genereer Nummer").Click
+    wait 2
+    bsn=obj.WebEdit("veld").GetROProperty("value")
+    
+    'IBAN
+    obj.WebList("Bank").Select bankName
+    wait 2
+    obj.WebEdit("rekeningnummer"). Set GenerateRandomNum(10)
+    obj.WebButton("Genereer IBAN").Click
+    wait 2
+    iban = obj.WebEdit("veldNLIban").GetROProperty("value")
+    Call CloseAllBrowsers()    
+End Function
+
+Function GenerateRandomNum(ByVal digValue)
+    Dim i, numVal
+    num= ""
+    Randomize
+    For i= 1 To digValue
+        numVal = numVal & CInt(Rnd()*9)        
+    Next
+GenerateRandomNum = numVal    
+End Function
+
+'Function to generate a random valid Dutch IBAN
+Public Function GenerateRandomIBAN_NLD()
+    Dim bankCodes, bankCode, accountNumber, ibanWithoutCheck, checkDigits, iban
+    
+    ' Define some common Dutch bank codes
+    bankCodes = Array("ABNA", "RABO", "INGB", "SNSB")
+    
+    ' Pick a random bank code
+    Randomize
+    bankCode = bankCodes(Int((UBound(bankCodes) + 1) * Rnd))
+    
+    ' Generate a random 10-digit account number
+    accountNumber = Right("0000000000" & CStr(Int(Rnd * 10000000000)), 10)
+
+    
+    ' Build IBAN without check digits
+   ' ibanWithoutCheck = bankCode & accountNumber & "2321" ' "NL"=2321 in numeric form
+       ibanWithoutCheck = accountNumber & "2321" ' "NL"=2321 in numeric form
+    
+    ' Calculate check digits using mod-97 algorithm
+    checkDigits = CLng(98 - (Mod97(ibanWithoutCheck)))
+    
+    ' Format check digits as 2 digits
+    If checkDigits < 10 Then
+        checkDigits = "0" & checkDigits
+    End If
+    
+    ' Build final IBAN
+    iban = "NL" & checkDigits & bankCode & accountNumber
+    
+    GenerateRandomIBAN_NLD = iban
+End Function
+
+Public Function ClickByInnerTextInFrame(ByVal iCreationTime, ByVal frameId, ByVal targetText)
+    Dim ObjDesc, ObjBrowser, ObjFrame, objList, i, actualText
+    
+    ' Attach to the browser, page, and frame (by id)
+    Set ObjBrowser = Browser("CreationTime:=" & iCreationTime).Page("title:=.*")
+    Set ObjFrame   = ObjBrowser.Frame("id:=" & frameId)
+    
+    ' Create description for LI elements only
+    Set ObjDesc = Description.Create()
+    ObjDesc("micclass").Value = "WebElement"
+    ObjDesc("html tag").Value = "LI"
+    
+    ' Get all LI elements inside the frame
+    Set objList = ObjFrame.ChildObjects(ObjDesc)
+    
+    ' Loop through LI elements and match by innertext
+    If objList.Count > 0 Then
+        For i = 0 To objList.Count - 1
+            actualText = objList(i).GetROProperty("innertext")
+            If Trim(actualText) = targetText Then
+                objList(i).Highlight
+                objList(i).Click
+                Reporter.ReportEvent micPass, "Click LI Element", _
+                    "LI element with innertext='" & targetText & "' clicked successfully inside frame id '" & frameId & "'."
+                Exit For
+            End If
+        Next
+        
+        ' If no match found
+        If i = objList.Count Then
+            Reporter.ReportEvent micFail, "Click LI Element", _
+                "No LI element with innertext='" & targetText & "' found inside frame id '" & frameId & "'."
+        End If
+    Else
+        Reporter.ReportEvent micFail, "Click LI Element", _
+            "No LI elements found inside frame id '" & frameId & "'."
+    End If
+    
+    ' Cleanup
+    Set ObjDesc = Nothing
+    Set ObjFrame = Nothing
+    Set ObjBrowser = Nothing
+    Set objList = Nothing
+End Function
+
+Public Function GenerateRandomBSN_NLD()
+    Dim bsn, digits(8), i, sum
+    
+    Randomize
+    
+    Do
+        sum = 0
+        ' Generate first 8 digits randomly (1–9)
+        For i = 0 To 7
+            digits(i) = Int((9 * Rnd) + 1)
+            sum = sum + digits(i) * (9 - i)
+        Next
+        
+        ' Generate the 9th digit (check digit)
+        digits(8) = Int((9 * Rnd) + 0)
+        
+        ' Apply the 11-test: (sum - lastDigit) mod 11 = 0
+        If ((sum - digits(8)) Mod 11) = 0 Then
+            Exit Do
+        End If
+    Loop
+    
+    ' Build BSN string
+    bsn = ""
+    For i = 0 To 8
+        bsn = bsn & digits(i)
+    Next
+    
+    GenerateRandomBSN_NLD = bsn
+End Function
+
+Public Function ClickByAttributeInFrame(ByVal elementType, ByVal attribute, ByVal attributeValue, ByVal iCreationTime, ByVal frameId)
+    Dim ObjDesc, ObjBrowser, ObjFrame, objList, startTime
+    
+    ' Attach to the browser and page
+    Set ObjBrowser = Browser("CreationTime:=" & iCreationTime).Page("title:=.*")
+    
+    ' Attach to the specific iframe by id
+    Set ObjFrame = ObjBrowser.Frame("id:=" & frameId)
+    
+    ' Create description for WebElement with the given attribute
+    Set ObjDesc = Description.Create()
+    ObjDesc("micclass").Value = elementType
+    ObjDesc(attribute).Value = attributeValue
+    
+    ' Explicit wait: keep checking until element exists or 30s timeout reached
+    startTime = Timer
+    Do
+        Set objList = ObjFrame.ChildObjects(ObjDesc)
+        If objList.Count > 0 Then Exit Do
+        Wait 1
+    Loop While (Timer - startTime) < 30
+    
+    ' If at least one element exists, click the first one
+    If objList.Count > 0 Then
+        objList(0).Highlight
+        objList(0).Click
+        Reporter.ReportEvent micPass, "Click " & elementType, _
+            elementType & " with attribute [" & attribute & "=" & attributeValue & _
+            "] inside frame [" & frameId & "] clicked successfully."
+    Else
+        Reporter.ReportEvent micFail, "Click " & elementType, _
+            "No " & elementType & " found with attribute [" & attribute & "=" & attributeValue & _
+            "] inside frame [" & frameId & "] within 30 seconds."
+    End If
+    
+    ' Cleanup
+    Set ObjDesc = Nothing
+    Set ObjFrame = Nothing
+    Set ObjBrowser = Nothing
+    Set objList = Nothing
+End Function
+
+'Function to click SAP web button inside frame
+Public Function ClickSAPWebButtonInsideFrame(ByVal BrowserName,ByVal PageTitle,ByVal FrameName,ByVal WebElementName)
+    Dim ObjBrowser,ObjWebButton
+    If BrowserName <> "" or PageTitle <> "" Then     
+        Set ObjBrowser = Browser(BrowserName).Page(PageTitle)
+        Set ObjWebButton = ObjBrowser.Frame(FrameName).SAPUIButton(WebElementName)
+        If ObjWebButton.Exist(10) Then
+                ObjWebButton.Highlight
+                ObjWebButton.Click
+            reportLog micPass, "Click the WebButton '"&WebElementName&"'." , "WebButton clicked successfully."
+        Else
+            reportLog micFail, "Click the WebButton '"&WebElementName&"'.", "WebButton not found in the screen."
+        End If
+    Else
+        reportLog micWarning, "The Function Parameter passed is empty."  , "Check Browser or Page Title Function Parameter."
+    End If    
+    Set ObjBrowser = Nothing
+    Set ObjWebButton = Nothing
+End Function
+
+'************************************************************************************************************
+
+'Function to click SAP web button
+Public Function ClickSAPUIButton(ByVal BrowserName,ByVal PageTitle,ByVal WebElementName)
+    Dim ObjBrowser,ObjWebButton
+    If BrowserName <> "" or PageTitle <> "" Then     
+        Set ObjBrowser = Browser(BrowserName).Page(PageTitle)
+        Set ObjWebButton = ObjBrowser.SAPUIButton(WebElementName).Object
+        ObjWebButton.scrollIntoView True
+        If  Not IsNull(ObjWebButton.onclick) Then
+                ObjWebButton.Highlight
+                ObjWebButton.Click
+            reportLog micPass, "Click the WebButton '"&WebElementName&"'." , "WebButton clicked successfully."
+        Else
+            reportLog micFail, "Click the WebButton '"&WebElementName&"'.", "WebButton not found in the screen."
+        End If
+    Else
+        reportLog micWarning, "The Function Parameter passed is empty."  , "Check Browser or Page Title Function Parameter."
+    End If    
+    Set ObjBrowser = Nothing
+    Set ObjWebButton = Nothing
+End Function
+'************************************************************************************************************
+Function ProfileCreation(ByVal iRowVal,linkVal)
+    Dim objPage, objElement,password,email    
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    'linkVal = DataTable.Value("PROFILE_LINK", "Main_Sheet")
+    password = DataTable.Value("USER_PASS", "Main_Sheet")
+    email=DataTable.Value("EMP_MAILID", "Main_Sheet")
+    Call LaunchWebApplicationChrome(linkVal) 
+    wait 5
+    Set objPage = Browser("SuccessFactors: Manage Pending Hires").Page("AholdLink")
+    Set objElement = objPage.SAPUIPassword("SAPUIPassword")
+    Call WaitUntilElementExist(objElement)
+    objPage.SAPUIPassword("SAPUIPassword").SetSecure password
+    objPage.SAPUIPassword("SAPUIPassword_Reconfirm").SetSecure password
+    Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","AholdLink","Doorvoeren")
+
+    wait 2
+    Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","AholdLink","Ga terug naar Aanmelding")
+    wait 1
+    If Browser("SuccessFactors: Manage Pending Hires").Page("Login - SAP SuccessFactors").WebEdit("User Name").Exist(10) Then
+        reportLog micPass, "Set password for User Profile", "Password Set is successful"
+    Else
+        reportLog micFail, "Set password for User Profile", "Password Set is unsuccessful"
+    End If
+    Set objPage = Browser("SuccessFactors: Manage Pending Hires").Page("Login - SAP SuccessFactors")
+    objPage.WebEdit("User Name").Set email
+    objPage.SAPUIPassword("SAPUIPassword").SetSecure password
+    Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","Login - SAP SuccessFactors","Log in")
+    wait 2
+    If Browser("SuccessFactors: Home").Page("SuccessFactors: Home").WebElement("PersonalDetailsEdit").Exist(10) Then
+        reportLog micPass, "User Profile Login validation", "User Login is successful"
+    Else
+        reportLog micFail, "User Profile Login validation", "User Login is unsuccessful"
+    End If
+    
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","PersonalDetailsEdit")
+    wait 30
+    Set objPage = Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").Frame("Frame")
+    Set objElement = objPage.SAPUIButton("Aan de slag")
+    Call WaitUntilElementExist(objElement)
+    Call ClickSAPUIButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Aan de slag")
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Geboortedatum",DataTable.Value("BIRTH_DATE", "Main_Sheet"))
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Persoonsnummer",DataTable.Value("BSN", "Main_Sheet"))
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Uitgiftedatum",DataTable.Value("ISSUE_DATE", "Main_Sheet"))
+    objPage.SAPUIList("DocumentType").Select "ID kaart"
+    wait 5
+    Call ClickByAttribute("Webelement", "innertext", "ID kaart",0)
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Documentnummer",DataTable.Value("DOC_NO", "Main_Sheet"))
+    wait 5
+    Call ClickSAPUIButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Doorgaan")
+    wait 10
+    If objPage.WebButton("Sluiten").Exist(3) Then
+        Call ClickWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Sluiten")
+    End If
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Voorletter(s)",DataTable.Value("EMP_INITIAL", "Main_Sheet"))
+    'Nationality
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Nationaliteit",DataTable.Value("NATIONALITY", "Main_Sheet"))
+    wait 5
+    Call ClickByInnerTextInFrame(0,"getIframeId",DataTable.Value("NATIONALITY", "Main_Sheet"))
+    wait 5
+    'Gender
+    objPage.WebEdit("Geslacht").Click
+    wait 1
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Geslacht",DataTable.Value("GENDER", "Main_Sheet"))
+    wait 5
+    Call ClickByAttribute("Webelement", "title", DataTable.Value("GENDER", "Main_Sheet"),0)    
+    'Mode of Transport
+    objPage.WebEdit("Vervoermiddel").Click
+    wait 1
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Vervoermiddel",DataTable.Value("TRANSPORT_MODE", "Main_Sheet"))
+    wait 5
+    Call ClickByAttribute("Webelement", "title", DataTable.Value("TRANSPORT_MODE", "Main_Sheet"),0)
+    'Street
+    objPage.WebEdit("Straat").Click
+    wait 1
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Straat",DataTable.Value("STREET", "Main_Sheet"))
+    'HOUSENO
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Huisnummer",DataTable.Value("HOUSENO", "Main_Sheet"))
+    'Postal Code
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Postcode",DataTable.Value("POSTALCODE", "Main_Sheet"))
+    'City
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Plaats",DataTable.Value("CITY", "Main_Sheet"))
+    'Telephone 
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Telefoonnummer",DataTable.Value("EMP_PHONENO", "Main_Sheet"))
+    'Primary Contact
+    objPage.WebButton("PrimaryContact").Click
+    wait 2
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Naam",DataTable.Value("PRIMARY_NAME", "Main_Sheet"))
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Relatie",DataTable.Value("RELATION", "Main_Sheet"))
+    wait 5
+    Call ClickByAttribute("Webelement", "title", DataTable.Value("RELATION", "Main_Sheet"),0)    
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Telefoon",DataTable.Value("PRIMARY_CONTACT", "Main_Sheet"))
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Primary","Ja")
+    wait 5
+    Call ClickByAttribute("Webelement", "title", "Ja",0)
+    'IBAN
+    Call EnterTextWebInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Persoonlijke_IBAN",DataTable.Value("IBAN", "Main_Sheet"))
+    Call ClickSAPUIButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Doorvoeren")
+    wait 3
+    Call ClickSAPUIButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Bevestigen")
+    wait 5
+    If objPage.SAPUIDialog("Geslaagd").Exist(30) Then
+        textVal = objPage.SAPUIDialog("Geslaagd").GetROProperty("outertext")
+        If Instr(textVal,"Jouw gegevens zijn ingediend") > 0 Then
+            Call ClickSAPUIButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","OK")
+            reportLog micPass, "User Profile details update", "User details are updated successfully"    
+        Else
+            reportLog micFail, "User Profile details update", "User details are not updated"            
+        End If
+        wait 5
+    End  If
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Goed gedaan") Then
+        reportLog micPass, "User Profile details update", "User details are updated successfully"    
+    Else
+            reportLog micFail, "User Profile details update", "User details are not updated"            
+    End If
+wait 30
+Set objPage=Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding")
+'Second Page update
+objPage.WebElement("Deadline").Click
+Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Deadline")
+wait 10
+If Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").WebElement("Laptop").GetROProperty("visible") Then   
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Laptop")
+   wait 2
+   If objPage.Frame("Frame").SAPUIButton("Laptop keuze").Exist(5) Then     
+       Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Laptop keuze")
+       Call ClickByAttributeInFrame("Webelement", "innertext", DataTable.Value("LAPTOP_TYPE", "Main_Sheet"),0,"getIframeId")
+       Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+       wait 10
+     End If
+End If
+
+If Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").WebElement("Telefoonvoorkeur").GetROProperty("visible") Then  
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Telefoonvoorkeur")
+   wait 2
+   If objPage.Frame("Frame").SAPUIButton("Business phone preference").Exist(5) Then
+       Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Business phone preference")
+       Call ClickByAttributeInFrame("Webelement", "innertext",DataTable.Value("PH_TYPE", "Main_Sheet"),0,"getIframeId")
+       Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","nummerbehoud")
+       Call ClickByAttributeInFrame("Webelement", "innertext", "Ja",0,"getIframeId")
+       Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+       wait 10
+    End  If
+End If
+
+'Third Page Update
+If Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").WebElement("Documenten").GetROProperty("visible")  Then   
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Documenten")
+   wait 7
+    If objPage.Frame("Frame").SAPUIButton(DataTable.Value("DOCUMENT", "Main_Sheet")).Exist(5) Then
+       Call ClickSAPUIButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame",DataTable.Value("DOCUMENT", "Main_Sheet"))
+      Call ClickByAttributeInFrame("Webelement", "innertext", "Ja",0,"getIframeId")
+      wait 10
+      Call ClickWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","Uploaden1")
+      Wait 2
+      Call PressKey("Mercury.DeviceReplay",28)
+      uFilePath = gTestDataPath & "UFTOne.png"
+      Call UploadFile(uFilePath)
+      Wait 3
+      Call PressKeyByName("WScript.Shell","{TAB}")
+      Wait 2
+      Call PressKey("Mercury.DeviceReplay",28)
+      uFilePath = gTestDataPath & "UFTOne.png"
+      Call UploadFile(uFilePath)
+      Wait 2
+       Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+       wait 10
+    End  If
+End If
+
+'Fourth Page update
+If Browser("SuccessFactors: Manage Pending Hires").Page("Controlelijst voor onboarding").WebElement("Loonbelastingverklaring").GetROProperty("visible") Then
+   Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Loonbelastingverklaring")
+   wait 7
+    If objPage.Frame("Frame").SAPUIButton("loonheffingskorting").Exist(5) Then   
+       Call ClickSAPWebButtonInsideFrame("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Frame","loonheffingskorting")
+       Call ClickByAttributeInFrame("Webelement", "innertext", "Ja",0,"getIframeId")
+        Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+        wait 3
+    End If
+End If
+
+
+Call ClickSAPUIButton("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Doorvoeren")
+    wait 3
+    If WebElementExistsWithoutWait("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Success_Ok") Then
+        reportLog micPass,"Personal details update","Personal details are updated successfully"
+        Call ClickWebElement("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Success_Ok")
+        wait 5
+    Else
+        reportLog micFail,"Personal details update","Personal details are not updated"
+    End If
+    
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Controlelijst voor onboarding","Goed gedaan") Then
+            reportLog micPass, "User Profile details update", "User details are updated successfully"    
+        Else
+                reportLog micFail, "User Profile details update", "User details are not updated"            
+    End If
+    Call CloseAllBrowsers()
+End  Function
+'Function to set the value in webedit filed inside frame
+Public Function EnterTextWebInsideFrame(ByVal BrowserName,ByVal PageTitle,ByVal FrameName,ByVal WebElementName,ByVal WebTextValue)
+    Dim ObjBrowser 
+    If WebTextValue <> ""  Then
+        Set ObjBrowser = Browser(BrowserName).Page(PageTitle)
+        If ObjBrowser.Exist(10) Then
+            Set objWebEdit = ObjBrowser.Frame(FrameName).WebEdit(WebElementName)
+            If objWebEdit.Exist(20) Then
+                objWebEdit.Highlight
+                objWebEdit.set WebTextValue
+                reportLog micPass, "Set the WebEdit Field '"&WebElementName&"'.", "WebEdit set with '"&WebTextValue&"' successfully."
+            Else
+                reportLog micFail, "Set the WebEdit Field '"&WebElementName&"'.", "not found in the screen."
+            End If
+        Else
+            reportLog micFail, "Set the WebEdit Field '"&WebTextName&"'.", "No Browser is existed."
+        End If
+    Else
+            reportLog micWarning, "Set the WebEdit Field '"&WebTextName&"'.", "WebTextBox parameter not passed properly."
+    End If
+    Set objWebEdit = Nothing
+    Set ObjBrowser = Nothing
+End Function
+
+'************************************************************************************************************
+
+Public Function Manage_Pending_Hires(sScenarioName,iRowVal)
+    Dim objElement,firstname,lastname,textVal1,textVal2,glempId,glempId1
+
+      DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+     firstname=DataTable.Value("EMP_FIRSTNAME", "Main_Sheet")
+      lastname =DataTable.Value("EMP_LASTNAME", "Main_Sheet")
+       
+    Call EnterTextCharByCharWithoutWait("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Search for actions or people","Manage Pending Hires New")
+      wait 5
+      Call PressKey("Mercury.DeviceReplay",28)
+      wait 10
+      Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Manage_Pending_Hires","Name",firstname)
+      Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","Manage_Pending_Hires","Apply")
+      wait 10
+      
+
+      Set objElement = Browser("SuccessFactors: Manage Pending Hires").Page("Manage_Pending_Hires").Link("xpath:=//a[@title='"&firstname&" "&lastname& "']")
+    If CheckWebElementExists(objElement) Then
+        objElement.Click
+        reportLog micPass, "Click on the candidate name '", "Candidate Name clicked successfully" 
+        wait 5
+    Else
+        reportLog micFail, "Click on the candidate name '", "Candidate Name not clicked"
+    End If
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Template",DataTable.Value("TEMPLATE", "Main_Sheet"))
+          Wait 2
+        Call PressKeyByName("WScript.Shell","{DOWN}")
+    Call PressKey("Mercury.DeviceReplay",28)
+    Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Continue")
+    wait 15
+    glempId = GetSAPUITextEditROProperty("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","GlempID","value")
+    DataTable.Value("GLEMP_ID", "Main_Sheet")=glempId
+    DataTable.ExportSheet gTestDataPath & gDatasetFileName, "Main_Sheet"
+    Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Continue")
+    wait 10
+    Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Continue_2")
+    wait 15
+    Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Continue_3")
+    wait 10
+    Call EnterTextWebNew("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Is it a Referral",DataTable.Value("REFERRAL", "Main_Sheet"))
+    wait 3
+       Call PressKeyByName("WScript.Shell","{DOWN}")
+    Call PressKey("Mercury.DeviceReplay",28)
+    wait 5
+    Call ClickSAPWebButtonSingleClick("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Submit")
+     textVal1="The hire date for "&firstname&" "&lastname&" will be "&GetTodayDateFormatted()&"."
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Hire_Msg") Then
+        textVal2=GetWebElementROProperty("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Hire_Msg","innertext")
+    End If
+    If Instr(textVal1,textVal2)>0 Then
+        reportLog micPass, "Verify Hire message", "Hire message displayed successfully" 
+        Call ClickSAPUIButtonNew("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","OK")
+    Else 
+        reportLog micFail, "Verify Hire message", "Hire message not displayed" 
+    End If
+    'Verify Glemp Id
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+    wait 1
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Home")
+    wait 10
+    Call EnterTextCharByCharWithoutWait("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Search for actions or people",firstname)
+    Wait  2
+    Call PressKey("Mercury.DeviceReplay",28)
+    wait 10
+    glempId1 = GetWebElementROProperty("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","GlempId","outertext")
+    glempId = DataTable.Value("GLEMP_ID", "Main_Sheet")
+    If glempId=glempId1 Then
+        reportLog micPass, "Verify the New Employee details " , "'GlempId ["&glempId1&"] got created successfully"
+    Else
+        reportLog micFail, "Verify the New Employee details " , "'GlempId not created "
+    End If
+    Call CloseAllBrowsers()
+       End  Function
+       
+       Function VerifyOnboarding(ByVal sScenarioName,ByVal iRowVal)
+    DataTable.GetSheet("Main_Sheet").SetCurrentRow iRowVal
+    
+'Verify Onboarding
+     Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home","Home")
+     wait 2
+    Call ClickWebElement("SuccessFactors: Home","SuccessFactors: Home_2","Onboarding_New")
+    wait 5
+    Set obj = Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUITextEdit("Search for new hire")
+     Call WaitUntilElementExist(obj)
+     Call WaitUntilElementVisible(obj)
+     wait 20
+    Call EnterSAPUITextEdit("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","Search for new hire",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"))
+    wait 2
+    Call ClickByAttribute("Webelement", "innertext",DataTable.Value("EMP_FIRSTNAME", "Main_Sheet"),0)
+    wait 1
+    Set obj = Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go")
+     Call WaitUntilElementExist(obj)
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go").Highlight
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go").Click
+    wait 5
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go to the task details").Highlight
+    Browser("SuccessFactors: Manage Pending Hires").Page("Onboarding Dashboard").SAPUIButton("Go to the task details").Click
+    wait 15
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","CompletedStatus1") Then
+        reportLog micPass, "Verify the Data Collection Details for Personal data " , "'The status is completed"
+    Else
+            reportLog micFail,"Verify the Data Collection Details for Personal data " , "'The status is not completed"
+    End If
+    
+    If WebElementExists("SuccessFactors: Manage Pending Hires","Onboarding Dashboard","CompletedStatus2") Then
+            reportLog micPass, "Verify the Data Collection Details for Additional data " , "'The status is completed"
+    Else
+            reportLog micFail,"Verify the Data Collection Details for Additional data " , "'The status is not completed"
+    End If
+End Function
+
+Public Function ClickSAPUIButtonNew(ByVal BrowserName,ByVal PageTitle,ByVal WebElementName)
+    Dim ObjBrowser,ObjWebButton
+         
+        Set ObjBrowser = Browser(BrowserName).Page(PageTitle)
+        If ObjBrowser.Exist(10) Then
+            Set ObjWebButton = ObjBrowser.SAPUIButton(WebElementName)
+            If  ObjWebButton.Exist(10) Then
+                    ObjWebButton.Highlight
+                    ObjWebButton.Click
+                reportLog micPass, "Click the WebButton '"&WebElementName&"'." , "WebButton clicked successfully."
+            Else
+                reportLog micFail, "Click the WebButton '"&WebElementName&"'.", "WebButton not found in the screen."
+            End If
+    Else
+        reportLog micWarning, "Check Browser of Page"  , "Browser or Page not exists."
+    End If    
+    Set ObjBrowser = Nothing
+    Set ObjWebButton = Nothing
+End Function
+'************************************************************************************************************
+
+Public Function CheckWebElementExists(WebElement)
+On Error Resume Next
+    If WebElement.Exist(5) Then
+                         reportLog micPass, "WebElement '", "exists in the screen."  
+                        CheckWebElementExists = true                   
+
+    Else
+            reportLog micFail, "WebElement '", "not found in the screen."
+                    CheckWebElementExists = false
+    End If        
+End Function
+'*************************************
+Public Function LoginFGApplication(dataRowNo)
+    Dim ObjBrowser,ObjWebButton,appUrl,strUserName,strPassword,strClient
+    Call GetLoginDetails(dataRowNo,appUrl,strUserName,strPassword,strClient)
+    'msgbox strUserName
+    'Call ClearChromeCache()
+    wait 2
+    Call LaunchWebApplicationChrome(appUrl)
+    wait 3    
+    Set ObjBrowser = Browser("FieldGlass").Page("SAP Fieldglass Sign In")
+    Browser("FieldGlass").Navigate appUrl
+    If strUserName <> "" OR strPassword <> "" Then
+        If ObjBrowser.Exist(2) Then
+            Set objWebEdit = ObjBrowser.WebEdit("type:=text","name:=username")
+            If objWebEdit.Exist(3) Then
+                   objWebEdit.Highlight
+                objWebEdit.set strUserName
+                reportLog micPass, "Set the field User Name", "User Name field  set with '"&strUserName&"' successfully."
+            Else
+                reportLog micFail, "Set the field User Name", "User Name field not found in the screen."
+            End If            
+            Set objWebEdit = ObjBrowser.WebEdit("type:=password","name:=password")
+            If objWebEdit.Exist(3) Then
+                objWebEdit.Highlight
+                
+                objWebEdit.SetSecure strPassword
+                reportLog micPass, "Set the field Password", "Password field  set with '"&strPassword&"' successfully."
+            Else
+                reportLog micFail, "Set the field Password", "Password field not found in the screen."
+            End If
+            Set ObjWebButton = ObjBrowser.WebButton("type:=submit","name:=Sign In")
+            If ObjWebButton.Exist(3) Then
+            
+                ObjWebButton.Highlight
+                ObjWebButton.Click
+                reportLog micPass, "Click the WebButton Submit" , "Submit Button clicked successfully."
+            Else
+                reportLog micFail, "Click the WebButton Submit", "Submit Button not found in the screen."
+            End If
+            wait 10
+        Else
+            reportLog micFail, "Set the WebEdit Field ", "No Browser is existed."
+        End If
+    Else
+        reportLog micWarning, "The Function Parameter not passed properly."  , "Check WebButton Function Parameter."
+    End If 
+    Set objWebEdit = Nothing
+    Set ObjBrowser = Nothing
+    Set ObjWebButton = Nothing
+End Function
+'*****************************
+Public Function AdminButton()
+	Call ClickWebElement("SuccessFactors: Manage Pending Hires","Home - Fieldglass","Admin")
+	wait 2
+	Call ClickWebElement("SuccessFactors: Manage Pending Hires","Admin Configuration -","User")
+	wait 2
+	Call ClickWebButton("SuccessFactors: Manage Pending Hires","Users - Fieldglass","New")
+	wait 2
+End Function
+'*************************************
+Public Function AddNewUser()
+
+		firstName = "AutoTest"&GenerateRandomText(5)
+	
+	        lastName = GenerateRandomText(5)
+	
+	        initials = GenerateRandomText(5)    
+	
+	 contingentWorkerUserName= GenerateContingentWorkerUsername(5)
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass",DataTable.Value("PREFIX", "Main_Sheet"))
+	Browser("FieldGlass").Page("Add New User - Fieldglass").WebEdit("firstName").set""
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","firstName",firstName)
+	Browser("FieldGlass").Page("Add New User - Fieldglass").WebEdit("lastName").set""
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","lastName",lastName)
+	Browser("FieldGlass").Page("Add New User - Fieldglass").WebEdit("username").set""
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","username",contingentWorkerUserName)
+	Browser("FieldGlass").Page("Add New User - Fieldglass").WebEdit("displayName").set""
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","displayName",firstName)
+	Wait 2 
+	
+	mailId=GenerateYopMail("AutoTest")
+	Browser("FieldGlass").Page("Add New User - Fieldglass").WebEdit("email").set""
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","email",mailId)
+	Wait 2
+	
+	'Call ClickDropDownValueByClassAndText("ui-menu-item-wrapper","1001093", 0,0)
+	'User Role
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass","select_roleId")
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","userRole",DataTable_GetCellValue("USERROLES", "Main_Sheet"))
+	'Call ClickDropDownValueByClassAndText("ui-menu-item",DataTable_GetCellValue("USER_ROLES", "Main_Sheet"),0,0)
+	Wait 2
+	'Default Site
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","defaultSite",DataTable_GetCellValue("DEFAULT_SITE", "Main_Sheet"))
+	Wait 2
+	'Call EnterTextWebNew("ui-menu-item-wrapper",DataTable_GetCellValue("DEFAULT_SITE", "Main_Sheet"),0,0)
+
+	'Primary Department
+	'Call  EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","primaryDepartment","1005321")
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass","select_buId")
+	Call  EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","primaryDepartment",DataTable_GetCellValue("PRIMARYDEPARTMENT", "Main_Sheet"))
+	
+	'Call ClickWebElement("FieldGlass", "Add New User - Fieldglass","primaryDepartment")
+	Wait 2
+	'Supervisor
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass","select_primarySupervisorId")
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","primarySupervisor",DataTable_GetCellValue("PRIMARY_SUPERVISOR", "Main_Sheet"))
+	Wait 2
+	'Call EnterTextWebNew("ui-menu-item-wrapper",DataTable_GetCellValue("PRIMARY_SUPERVISOR", "Main_Sheet"),0,0)
+	Wait 2
+	Call ClickWebButton("FieldGlass","Add New User - Fieldglass","Add")
+ 	Wait 3
+End Function
+
+'*******************************************************
+
+
+Public Function AddContingentWorker()
+	
+	Dim personalNo, firstName, lastName, initials, mailId, phoneNo
+	Dim  accountNo,glempId, gender,bankName, contingentWorkerUserName,primaryDept_Xpath,defaultSite_Xpath,primarySupervisor_Xpath
+	
+	firstName = "AutoTest"&GenerateRandomText(5)
+	
+	lastName = GenerateRandomText(5)
+	
+	 initials = GenerateRandomText(5)    
+	
+	 contingentWorkerUserName= GenerateContingentWorkerUsername(4)
+	 CWEmployeeID = GenerateContingentWorkerEmployeeID()
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass",DataTable.Value("PREFIX", "Main_Sheet"))
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","firstName",firstName)
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","lastName",lastName)
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","username",contingentWorkerUserName)
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","displayName",firstName)
+	Wait 2 
+	 mailId=GenerateYopMail("AutoTest")
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","email",mailId)
+	Wait 5 
+	'User Role
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass","userRoledropdown")
+	wait 2
+	Call ClickWebElementByInnerText("FieldGlass", "Add New User - Fieldglass",DataTable.Value("USER_ROLES", "Main_Sheet"),"A")   
+	'Emplyoee ID         
+	Call EnterTextWebNew("FieldGlass","Add New User - Fieldglass","employeeId",CWEmployeeID)
+	'Title         
+	Call EnterTextWebNew("FieldGlass","Add New User - Fieldglass","title", DataTable.Value("TITLE", "Main_Sheet"))
+	'Primary Department
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","primaryDepartment"," ")
+	Call EnterTextCharByCharWithoutWait("FieldGlass", "Add New User - Fieldglass","primaryDepartment", DataTable.Value("PRIMARY_DEPARTMENT", "Main_Sheet"))
+	primaryDept_Xpath ="//a[text()="""& DataTable.Value("PRIMARY_DEPARTMENT", "Main_Sheet") &"""]"
+	Call ClickWebElementByXpath("FieldGlass", "Add New User - Fieldglass",primaryDept_Xpath)
+	Wait 2
+	'Default Site
+	Call EnterTextWebNew("FieldGlass", "Add New User - Fieldglass","defaultSite"," ")
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass","defaultSitedropdown")
+	defaultSite_Xpath ="//a[text()="""& DataTable.Value("DEFAULT_SITE", "Main_Sheet") &"""]"
+	Wait 2
+	Call ClickWebElementByXpath("FieldGlass", "Add New User - Fieldglass",defaultSite_Xpath )
+	Wait 3
+	'Supervisor
+	Call ClickWebElement("FieldGlass", "Add New User - Fieldglass","primarySupervisordropdown")
+	 primarySupervisor_Xpath ="//a[text()=""" & DataTable.Value("PRIMARY_SUPERVISOR", "Main_Sheet") &"""]"
+	Call ClickWebElementByXpath("FieldGlass", "Add New User - Fieldglass",primarySupervisor_Xpath)
+	Wait 3
+	'Add Button
+	Call ClickWebButton("FieldGlass", "Add New User - Fieldglass","Add")
+	Wait 5
+	If WebElementExistsWithoutWait("FieldGlass", "User: Details - Fieldglass", "userDetails") Then
+	
+	    reportLog micPass, "Contingent worker added", "Candidate got added under Contingent worker"    
+	Else
+	
+	     reportLog micFail, "Adding Contingent worker Failed", "Candidate failed to added under Contingent worker"
+	End If 
+End Function    
+
+Function GenerateContingentWorkerEmployeeID()
+Randomize
+Dim suffix,firstfour
+    firstfour= "7002"
+    suffix = Int((99999 - 10000 + 1) * Rnd + 10000) ' Generates a 5-digit number
+    GenerateContingentWorkerEmployeeID= firstfour & suffix
+End Function
+
+Function GenerateContingentWorkerUserName(ByVal EmployeeID)
+Dim prefix
+    prefix = "AHDE_"
+    GenerateContingentWorkerUserName = prefix & EmployeeID
+End Function

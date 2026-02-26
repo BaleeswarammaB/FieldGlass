@@ -1,0 +1,3037 @@
+﻿Option Explicit
+
+Public Const gDATATABLE_START_ROWNUM = 1
+Public Const gOBJECT_SYNC_TIME = 60
+Public gLogFolderPath, gROOT_PATH, gTestDataPath, gDatasetFileName,gOutputFileName,gStatus,linkCount
+Public g_Flag_DoNot_Capture_Screenshot_InReportLog
+Public gRecoveryScenario_Executed_Count, gRecoveryScenario_LastErrorNumber
+Public g_Execution_Keyword,iTotalRows,bFlagExecuted,iRow,iCount_TestsExecuted,sExpectedKeyword
+'This global variable can be used to instruct script to perform some specific actions especially within a common function which is used by many other scripts.  This will ensure that, other scripts
+'are not affected by the implementation of new set of actions specific to a script.  Once the related actions are performed, this variable value need to be re-initialized to Empty string (i.e. "")
+Public g_Command_to_Execute,gTestConfigPath,gDatasetLoginFile
+Private projectId,testCaseId,testCycleId
+Private access_token
+Dim m_StepNumber, m_TestResultReportSheetName
+Dim gStatusCounter
+Private jiraBaseURL, testCaseKey, authToken
+Private jsonTemplate
+Dim filePath
+filePath = "C:\Users\vn44a3t\Desktop\HRTestFactoryAutomationFramework\Reports_1H_Release\SS Pharmacy Salaried\run_results.pdf"
+access_token = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJjb250ZXh0Ijp7ImJhc2VVcmwiOiJodHRwczovL2ppcmEtZXUtYWhvbGRkZWxoYWl6ZS5hdGxhc3NpYW4ubmV0IiwidXNlciI6eyJhY2NvdW50SWQiOiI2NDI0YmU0YjAxNTJiNWY0ZjlmMzI0ZmIiLCJ0b2tlbklkIjoiYTNiYTc0NjQtOWU4OC00ZmIyLTgxYjUtMWYzMjY2ZWM1MTNiIn19LCJpc3MiOiJjb20ua2Fub2FoLnRlc3QtbWFuYWdlciIsInN1YiI6IjJjYTNkNjlhLTZiNjYtMzQzNy1hOTU5LTU2NmM3NzQxMDZiYyIsImV4cCI6MTc5MTQ1MDI3MCwiaWF0IjoxNzU5OTE0MjcwfQ.xr0i5u22Le_7dnA73ZXOCauaL5TZoB_wOUhTPW_7jvY"
+jsonTemplate = "{""projectKey"": ""{projectKey}"",""testCaseKey"": ""{testCaseKey}"",""testCycleKey"": ""{testCycleKey}"",""statusName"": ""{statusName}"",""comment"": ""{comments}""}"
+gStatus = "Pass"
+gStatusCounter = 0
+gRecoveryScenario_Executed_Count = 0
+gRecoveryScenario_LastErrorNumber = 0
+g_Flag_DoNot_Capture_Screenshot_InReportLog = False
+
+Call CreateTestResultsReportExcelSheet()
+'**********************************************************************************************************************************************************************************************************************************
+Private Function CreateTestResultsReportExcelSheet()
+''Purpose: Adds a sheet in the runtime data table (with name as that of the test name suffixed by "_Results" and creates the columns "StepNumber", "StepDescription" etc....
+	On Error Resume Next
+ 	Err.clear
+	m_StepNumber = 1
+	m_TestResultReportSheetName = Environment("TestName") & "_Results"	'sheet name of excel file for test results is defined in the format:  "TestName_Results"
+	DataTable.AddSheet m_TestResultReportSheetName
+	DataTable.GetSheet(m_TestResultReportSheetName).AddParameter "StepNumber",""
+	DataTable.GetSheet(m_TestResultReportSheetName).AddParameter "StepDescription",""
+	DataTable.GetSheet(m_TestResultReportSheetName).AddParameter "StepResult",""
+	DataTable.GetSheet(m_TestResultReportSheetName).AddParameter "StepStatus",""
+	DataTable.GetSheet(m_TestResultReportSheetName).AddParameter "Time",""
+	If Err.Number <> 0 Then
+		reportLog micDone, "Error while creating test results Excel file", Err.Number & " - " & Err.Description
+	End If
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "CreateTestResultsReportExcelSheet")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function Main_Sub(m_sDataTable_SheetName,sExpectedKeywords)
+      'Call Terminate_System_Processes("'saplogon.exe'")
+	iTotalRows = 1000	'arbitrary number.  This will be reset to a correct number by the script itself.
+	bFlagExecuted = False
+	For iRow = 0 To iTotalRows
+		sExpectedKeyword = Drive_Automation_Test(m_sDataTable_SheetName,sExpectedKeywords , iTotalRows, iRow, iCount_TestsExecuted, bFlagExecuted, "NOSAP")
+		bFlagExecuted = False
+		If g_Execution_Keyword<>"" Then
+			Exit For
+		ElseIf g_Execution_Keyword = "EXIT" Then
+			Exitrun
+		End If
+
+'		Select Case g_Execution_Keyword
+'			Case "INBOUND_AR_RECEIVABLES_AND_CREDITS_FROM_IGOR_"&intPayLoadRow
+'			Exit For
+'			Case "WALKER_SYSTEM_TO_POST_AP_INVOICE_"&intPayLoadRow
+'			Exit For
+'			Case "BUDGET_CHECK_"&intPayLoadRow
+'              	Exit For 
+'			Case "PO_COMMITMENT_"&intPayLoadRow
+'              	Exit For  
+'              	Case "INBOUND_FROM_SERVICECHANNEL_EXP_INV_"&intPayLoadRow
+'              	Exit For 
+'			Case "EXIT"
+'			Exitrun
+'		End Select
+	Next
+	Main_Sub = sExpectedKeyword
+End Function
+
+'**********************************************************************************************************************************************
+Public Function ExitFunction()
+   Call Terminate_System_Processes("'saplogon.exe'")
+   Exitrun
+End  Function
+
+'**********************************************************************************************************************************************
+Public Function Sync_Objects_ReportFailure(Byref oControl, Byval sControlName, Byval sControl_Class, Byval sStepStatus_InCaseOf_Failure)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: This function will wait until the specified GUI control actually appears on the screen and returns the object existance status i.e.True/False.  If the object is not found, then this function will report the same in the test results with the specified Step status.
+''Return Value:  True/False.
+''Arguments: oControl --> The GUI control which is supposed to appear.;		sControlName --> Name of the control (for reporting purpose);		sControl_Class --> Class of the control (for reporting pupose).;  sStepStatus_InCaseOf_Failure --> Status of this checking in case of failures for the reporting purpose only.  Specify either micFail or micWarning for the reporting purpose.
+''Example Usage: 
+''If Sync_Objects_ReportFailure(Browser("Self Entitlement Application").Page("Self Entitlement Application").WebTable("Void transaction"), "Void Transaction popup", "WebTable", micFail) Then
+''	msgbox "Void Transaction web table in a popup window appeared."
+''Else
+''	msgbox "Void Transaction web table in a popup window did not appear.  Please refer the test results for the exact failure message reported."
+''End if
+    Dim iLoopCounter, bFlag, iTimer
+
+	iTimer = Timer
+	Wait 1
+    For iLoopCounter = 1 to gOBJECT_SYNC_TIME
+			bFlag = False
+			On Error Resume Next
+			bFlag = oControl.Exist(0)
+			On Error Goto 0
+			If bFlag Or ((Timer - iTimer) > gOBJECT_SYNC_TIME) Then
+					Exit For
+			Else
+					Wait(1)
+			End If
+	Next
+    If Not bFlag Then
+			if sStepStatus_InCaseOf_Failure = micFail then
+					ReportLog micFail, "GUI Control of class """ & sControl_Class & """ and name """ & sControlName & """ did not appear", "GUI Control of class """ & sControl_Class & """ and name """ & sControlName & """ did not appear even after waiting for " & gOBJECT_SYNC_TIME & " seconds."
+			Else
+					ReportLog micWarning, "GUI Control of class """ & sControl_Class & """ and name """ & sControlName & """ did not appear", "GUI Control of class """ & sControl_Class & """ and name """ & sControlName & """ did not appear even after waiting for " & gOBJECT_SYNC_TIME & " seconds."
+			End If
+	End If
+	Sync_Objects_ReportFailure = bFlag
+	Call Report_Error_In_Functions(Err, "Sync_Objects_ReportFailure")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function Wait_For_Object(ByRef oControl, Byval iTime)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: This function will wait until the specified GUI control actually appears on the screen and returns the object existance status i.e.True/False 
+''Return Value:  True/False 
+''Arguments: oControl --> The GUI control which has to appear.;  iTime --> Number of seconds the script has to wait until the specified control to appear.
+''Example Usage: 
+
+    Dim iLoopCounter, iTimer, bFlag
+
+	iTimer = Timer
+	Wait 1
+    For iLoopCounter = 1 to iTime
+			bFlag = False
+			On Error Resume Next
+			bFlag = oControl.Exist(0)
+			If bFlag Then
+					bFlag = (oControl.GetROProperty("width") > 0)
+			End if
+			On Error Goto 0
+			If bFlag Or ((Timer - iTimer) > iTime) Then
+					Exit For
+			Else
+					Wait(1)
+			End If
+	Next
+	Wait_For_Object = bFlag	
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function Wait_For_Object_As_String(Byval sObject_As_String,Byval iTime)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: This function will wait until the specified GUI control actually appears on the screen and returns the object existance status i.e.True/False.  This will be used in cases where the page/window keeps refreshing or changing (if you use the object variable, the object may loose the reference when the page/window refreshes)
+''Return Value:  True/False  
+''Arguments: sObject_As_String --> The GUI control which has to appear.;  iTime --> Number of seconds the script has to wait until the specified control to appear.
+
+    Dim iLoopCounter, iTimer, bFlag
+
+	On Error Resume Next
+	iTimer = Timer
+    Do
+			bFlag = False			
+			bFlag = Check_Object_Exists_AsString(sObject_As_String, 1)
+			If bFlag Then
+					Exit Do
+			End If
+	Loop Until ((Timer - iTimer) > iTime)
+       Wait_For_Object_As_String = bFlag	
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function Check_Object_Exists(ByRef obj_Control, Byval iWait_Seconds)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: This function is used for checking if the object is visible by waiting for a certain period of time.  This also handles the situations, where the object exists but is invisible. 
+''Return Value:  Returns TRUE only if the object is visible.  Else returns FALSE (even if the object exists but is invisible)..
+''Arguments: obj_Control --> The object which need to be checked if it is visible.;  iWait_Seconds --> Number of seconds to wait until the object is visible.
+
+	Dim bFlag, iWidth, iTimer
+
+	On Error Resume Next
+    
+	bFlag = False
+	Reporter.Filter = rfDisableAll
+    bFlag = obj_Control.Exist(iWait_Seconds)
+	Reporter.Filter = rfEnableAll
+	
+	If bFlag Then	'if the object exists, then check if it is visible on the screen.
+			iWidth = 0
+			iTimer = Timer
+			Do While True	'loop till the object is visible (waiting till the specified number of seconds)
+					Reporter.Filter = rfDisableAll
+					iWidth = obj_Control.GetROProperty("width")
+					Reporter.Filter = rfEnableAll
+					If iWidth <=0 Then	'if the object is visible, then its width will be greater than zero.
+							bFlag = False
+					Else
+							Exit Do
+					End If
+					If ((Timer - iTimer) > (iWait_Seconds)) Then	'if the waiting for specfied number of seconds is done.
+							Exit Do
+					End If
+			Loop
+	End If
+	
+	On Error Goto 0
+	
+	Check_Object_Exists = bFlag
+	Call Report_Error_In_Functions(Err, "Check_Object_Exists")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function Check_Object_Exists_AsString(Byval sObject_As_String, Byval iWait_Seconds)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: This function is used for checking if the object is visible by waiting for a certain period of time.  This also handles the situations, where the object exists but is invisible. 
+''Return Value:  Returns TRUE only if the object is visible.  Else returns FALSE (even if the object exists but is invisible)..
+''Arguments: sObject_As_String --> String of the object which need to be checked if it is visible.;  iWait_Seconds --> Number of seconds to wait until the object is visible.
+
+	Dim bFlag, iK, iWidth, iTimer
+	Dim sobj_Combined, sObjDesc_Hierarchy
+	Dim arr_string_Obj
+
+	On Error Resume Next
+
+	iTimer = Timer
+	sObjDesc_Hierarchy = Replace(sObject_As_String, """).", """)|")
+	arr_string_Obj = Split(sObjDesc_Hierarchy, "|")
+	Do
+			For iK = 0 To Ubound(arr_string_Obj)
+					If iK = 0 Then
+							sobj_Combined = arr_string_Obj(iK)
+					Else
+							sobj_Combined = sobj_Combined & "." & arr_string_Obj(iK)
+					End if
+		
+					bFlag = False
+					Reporter.Filter = rfDisableAll
+					Execute "bFlag = " & sobj_Combined & ".Exist(1)"
+					Reporter.Filter = rfEnableAll
+
+					If Not bFlag Then
+							Exit For
+					End if
+			Next
+	Loop Until (bFlag Or ((Timer - iTimer) > iWait_Seconds))	
+	
+	If bFlag Then	'if the object exists, then check if it is visible on the screen.
+			iWidth = 0
+			Do While True	'loop till the object is visible (waiting till the specified number of seconds)
+					Reporter.Filter = rfDisableAll
+					Execute "iWidth = " & sObject_As_String & ".GetROProperty(""width"")"
+					Reporter.Filter = rfEnableAll
+					If iWidth <=0 Then	'if the object is visible, then its width will be greater than zero.
+							bFlag = False
+					Else
+							Exit Do
+					End If
+					If ((Timer - iTimer) > (iWait_Seconds)) Then	'if the waiting for specfied number of seconds is done.
+							Exit Do
+					End If
+			Loop
+	End If
+	
+	Check_Object_Exists_AsString = bFlag
+	Call Report_Error_In_Functions(Err, "Check_Object_Exists_AsString")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function GetTestObjectPropertyValue(ByRef oControl, Byval sObj_PropertyName, Byval sControl_Name)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: This function is used for retrieving the runtime value of the test object properties.
+''Return Value:  Specified object property value.
+''Arguments: oControl --> The object whose TO property value at runtime need to be retrieved;	sObj_PropertyName --> Property name.
+
+	On Error Resume Next
+	Err.clear
+	If Wait_For_Object(oControl,60) Then	'wait for 60 seconds till the object appears.
+		GetTestObjectPropertyValue = Trim(oControl.GetROProperty(sObj_PropertyName))
+	Else
+		reportLog micWarning, "Object """ & sControl_Name & """ does not exist","Object """ & sControl_Name & """ does not exist and unable to retreive value from it"
+	End If
+	If Err.Number <> 0 Then
+		reportLog micWarning, "Error while retrieving the object property '" & sObj_PropertyName & "' for object """ & sControl_Name & """.", Err.Number & " - " & Err.Description
+		GetTestObjectPropertyValue = False
+	End If
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "GetTestObjectPropertyValue")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function FormatDateToString(Byval strDateToConvert, Byval strDateFomat)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: To convert the date into specified format such as "mm/dd/yyyy", "m/d/yyyy", "yyyymmdd", "yyyymmddhh24miss".
+''			yyyy	4-digit year (e.g., 1998) 
+''			yy		Last 2 digits of the year (e.g., 98) 
+''			mm		Numeric month (e.g., 07) 
+''			dd		Day of month (e.g., 24) 
+''			hh		Hour of day (1-12) 
+''			hh24	Hour of day (0-23) 
+''			mi		Minute (00-59) 
+''			ss		Second (00-59) 
+''Return Value:  Formatted date string in the specified format.
+''Arguments: strDateToConvert --> Date to be converted : Default date format for the strDateToConvert should be mm/dd/yyyy ; strDateFomat --> The format to be converted to.
+
+	Dim strDate, strHour
+
+	FormatDateToString = ""
+	'Verify strDateToConvert argument is Date data type
+    If Not isDate(strDateToConvert) Then
+        'reportLog micWarning, "FormatDateToString: Invalid Date entered","Invalid date '" & cstr(strDateToConvert) & "' entered"
+		Exit Function
+	End If
+
+	'Start replacing
+	strDate = Lcase(strDateFomat)
+    If InStr(1,strDate, "yyyy",1) > 0 Then 'if dateformat contains yyyy
+		strDate = Replace(strDate, "yyyy", Year(strDateToConvert), 1, -1, vbTextCompare)
+	End If
+    If InStr(1,strDate, "yy",1) > 0 Then 'if dateformat contains yy
+		strDate = Replace(strDate, "yy", Right(Year(strDateToConvert), 2), 1, -1, vbTextCompare)
+	End If
+	If InStr(1,strDate, "mm",1) > 0 Then 'if dateformat contains mm
+		If Month(strDateToConvert) >= 10 Then
+			strDate = Replace(strDate, "mm", Month(strDateToConvert), 1, -1, vbTextCompare)
+		Else
+			strDate = Replace(strDate, "mm", "0" & Month(strDateToConvert), 1, -1, vbTextCompare)
+		End If
+	End If
+    If InStr(1,strDate, "dd",1) > 0 Then 'if dateformat contains dd
+		If Day(strDateToConvert) >= 10 Then
+			strDate = Replace(strDate, "dd", Day(strDateToConvert), 1, -1, vbTextCompare)
+		Else
+			strDate = Replace(strDate, "dd", "0" & Day(strDateToConvert), 1, -1, vbTextCompare)
+		End If
+	End If
+    If InStr(1,strDate, "hh24",1) > 0 Then 'if dateformat contains hh24
+		If Hour(strDateToConvert) >= 10 Then
+			strDate = Replace(strDate, "hh24", Hour(strDateToConvert), 1, -1, vbTextCompare)
+		Else
+			strDate = Replace(strDate, "hh24", "0" & Hour(strDateToConvert), 1, -1, vbTextCompare)
+		End If
+	End If
+	If InStr(1,strDate, "hh",1) > 0 Then 'if dateformat contains hh - hours format
+		If Hour(strDateToConvert) >= 12 Then
+			strHour = Hour(strDateToConvert) - 12
+		Else
+			strHour = Hour(strDateToConvert)
+		End If
+		If strHour >= 10 Then	
+			strDate = Replace(strDate, "hh", strHour, 1, -1, vbTextCompare)
+		Else
+			strDate = Replace(strDate, "hh", "0" & strHour, 1, -1, vbTextCompare)
+		End If
+	End If
+	If InStr(1,strDate, "mi",1) > 0 Then 'if dateformat contains mi - minutes
+		If Minute(strDateToConvert) >= 10 Then
+			strDate = Replace(strDate, "mi", Minute(strDateToConvert), 1, -1, vbTextCompare)
+		Else
+			strDate = Replace(strDate, "mi", "0" & Minute(strDateToConvert), 1, -1, vbTextCompare)
+		End If
+	End If
+	If InStr(1,strDate, "ss",1) > 0 Then 'if dateformat contains ss
+		If Second(strDateToConvert) >= 10 Then
+			strDate = Replace(strDate, "ss", Second(strDateToConvert), 1, -1, vbTextCompare)
+		Else
+			strDate = Replace(strDate, "ss", "0" & Second(strDateToConvert), 1, -1, vbTextCompare)
+		End If
+	End If
+    FormatDateToString = strDate
+	Call Report_Error_In_Functions(Err, "FormatDateToString")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function AssociateFunctionLibrary(Byval FileName)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: Function to associate Library files to the script.  Returns True if successfully done. Or else it returns False.
+''Return Value:  True/False
+
+	On Error Resume Next
+	err.clear
+	
+    ExecuteFile gFunctionLibrariesPath & FileName
+	AssociateFunctionLibrary = True
+	If Err.Number <> 0 Then
+		AssociateFunctionLibrary = False
+		reporter.ReportEvent micFail, "Error while associating library file " & FileName, "Error number = " & err.number & vbcrlf & "Error description is:" & vbcrlf & err.description
+		err.clear
+	End If
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "AssociateFunctionLibrary")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Function AssociateObjectRepository(Byval FileName)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: Function to associate object repositories to the script.  Returns True if successfully done. Or else it returns False.
+''Return Value:  True/False
+''Arguments: FileName --> Name of the object repository file to be associated to the test.
+
+	On Error Resume Next
+	err.clear
+	
+	RepositoriesCollection.Add(gObjectRepositoriesPath & FileName)
+	If Err.Number <> 0 Then
+		AssociateObjectRepository = False
+		reporter.ReportEvent micFail, "Error while associating object repository file " & FileName, "Error number = " & err.number & vbcrlf & "Error description is:" & vbcrlf & err.description
+		err.clear
+	Else
+		AssociateObjectRepository = True
+	End If
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "AssociateObjectRepository")	'report to the test results if there are any runtime errors
+End Function
+
+'**********************************************************************************************************************************************************************************************************************************
+Public Sub Capture_Screenshot(ByRef oWindow, Byval sFileNameSuffix, ByRef sOutput_ScreenshotPath)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: To capture the screenshot of the specified window.  If the specified window is not found, then screenshot of Desktop is taken.
+''Return Value:  Nil
+''Arguments: oWindow --> Window for which the screenshot needs to be captured.  If specified null object (Nothing), then screenshot of the Desktop will be captured.;	sFileNameSuffix --> Suffix of the file name of the screenshot.  Normally can have any valid names such as TCode or Window name etc.;  sOutput_ScreenshotPath --> Once the screenshot is captured, screenshot file path will be saved back to this variable.
+''Example Usage: 
+''Dim sScreenshotPath
+''Call Capture_Screenshot(SAPGuiSession("SAPSession").SAPGuiWindow("Create Debit Memo Request:"), "VA01", sScreenshotPath)	'To capture the screenshot of specified window
+''msgbox "Path of the captured screenshot is:  " & sScreenshotPath
+''Call Capture_Screenshot(Nothing, "VA01", sScreenshotPath)	'To capture the screenshot of the desktop
+    Dim bFlag, sPath, sDate
+
+	sOutput_ScreenshotPath = ""
+	'create the file name based on the execution date and time in HHMMSS format
+	sDate = Right("0" & datepart("h", Time), 2) & Right("0" & datepart("n", Time), 2) & Right("0" & datepart("s", Time), 2)
+	sPath = gLogFolderPath & sDate & "_" & sFileNameSuffix & ".png"	'screenshot to have .PNG file format.
+	bFlag = True
+   
+   If oWindow is nothing Then	'if not specified
+	   bFlag = False
+   ElseIf oWindow.Exist(1) Then
+		On Error Resume Next
+		err.clear
+		reporter.Filter = rfDisableAll
+		oWindow.CapturebitMap sPath, True	'capture the screenshot.
+		reporter.Filter = rfEnableAll 
+		On Error Goto 0
+		If err.number <> 0 Then
+			'Reporter.ReportEvent micWarning, "Run-time Error", "Run-time error while capturing the screenshot.  The error description is:" & vbcrlf & err.description
+			bFlag = False
+			err.clear
+		End If
+	Else
+			bFlag = False
+   End If
+
+   If bFlag = False Then	'if the window is not specified or there are any error while capturing screenshot in previous steps, then capture the screenshot of Desktop
+			bFlag = True
+			On Error Resume Next
+			err.clear
+			reporter.Filter = rfDisableAll
+			call Minimize_AnyWindow("QUICKTEST PROFESSIONAL")	'To minimize the QTP Window
+			call Minimize_AnyWindow("HP Unified Functional Testing")	'To minimize the UFT Window
+			Desktop.CapturebitMap sPath, True	'capturing desktop screenshot.
+			reporter.Filter = rfEnableAll 
+			On Error Goto 0
+			If err.number <> 0 Then
+				Reporter.ReportEvent micWarning, "Run-time Error", "Run-time error while capturing the screenshot.  The error description is:" & vbcrlf & err.description
+				bFlag = False
+				err.clear
+			End If
+   End If
+
+	If bFlag Then
+		reportLog micDone, "|||||||||Screenshot Capture", "Path of the application screenshot:" & vbcrlf & sPath
+		sOutput_ScreenshotPath = sPath
+	end if
+	g_Flag_DoNot_Capture_Screenshot_InReportLog = False
+	'Call Report_Error_In_Functions(Err, "Capture_Screenshot")	'report to the test results if there are any runtime errors
+End Sub
+
+'******************************************************************************************************************************************************************************************************************************************
+Public Sub Create_NewFolder(ByVal sPath) 
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: To create a folder based on the specified path.  If the folder already exists, then this procedure will do nothing.
+''Return Value:  Nil
+''Arguments: sPath --> Complete folder path (including the folder name).
+''Example Usage: 
+''Call Create_NewFolder("c:\Automation\Logs")	'To create a folder "Logs"
+    Dim oFSO 
+	
+	Set ofso = CreateObject("Scripting.FileSystemObject") 
+	If Not(ofso.FolderExists(sPath)) Then	'if the specified folder doesn't exist.
+			On Error Resume Next
+			Err.Clear
+			reporter.Filter = rfDisableAll
+			ofso.CreateFolder sPath 
+			reporter.Filter = rfEnableAll 
+			On Error Goto 0
+			If Err.Number <> 0 Then	'Error might be expected in case of permissions/folder naming conventions
+					reportLog micWarning, "Run-time Error", "Run-time error while creating the folder.  The error description is:" & vbcrlf & err.description
+					bFlag = False
+					Err.Clear
+			End If
+	End If
+	Set ofso = Nothing
+	Call Report_Error_In_Functions(Err, "Create_NewFolder")	'report to the test results if there are any runtime errors 
+End Sub
+
+'******************************************************************************************************************************************************************************************************************************************
+Public Sub reportLog(Byval StepResult, Byval StepSummary, Byval StepDescription)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: Procedure to report the test results.  Apart from Reporter.Reportevent, this procedure will also log the test steps into an excel file.  As well, this procedure will capture a screenshot of the desktop whenever a failed, Passed and Warning step is encountered.  If you like to avoid capturing the screenshot for certain steps, then assign the global variable g_Flag_DoNot_Capture_Screenshot_InReportLog = True
+''Return Value:  Nil
+''Arguments: StepResult --> Result of the step - pass , fail , warning etc ; StepSummary --> Summary of the step along with the object testes ; StepDescription --> A brief description of the outcome.
+
+    Dim sLog_Type, sPath_Screenshot, iFilterVal
+
+	sPath_Screenshot = ""
+	iFilterVal = reporter.Filter
+	reporter.Filter = rfEnableAll
+	If Isnumeric(StepResult) Then
+			Select Case StepResult
+					Case micPass
+							sLog_Type = "PASS"
+							If gStatus <> "FAIL" Then
+								gStatus = sLog_Type
+							End If
+					Case micFail
+							sLog_Type = "FAIL"
+							gStatus = sLog_Type
+							gStatusCounter = gStatusCounter + 1
+					Case micWarning
+							sLog_Type = "WARNING"
+					Case Else
+							sLog_Type = "DONE"
+			End Select
+	Else
+		sLog_Type = UCASE(Trim(StepResult))
+	End If
+	
+	'Call AddResultToTestResultsReportExcelSheet(StepSummary,StepDescription,sLog_Type)	'add the steps to the excel file.
+	Select Case sLog_Type
+		Case "PASSED", "PASS"
+				reporter.ReportEvent micPass, StepSummary, StepDescription
+'				if Not g_Flag_DoNot_Capture_Screenshot_InReportLog Then	'if the screenshot can be captured.
+'						Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)	'capture the screenshot					
+'				End If
+		Case "FAILED", "FAIL"
+				reporter.ReportEvent micFail, StepSummary, StepDescription
+				errMsg = StepSummary + StepDescription
+				Call afterTest(errMsg)
+				ExitRun
+'				if Not g_Flag_DoNot_Capture_Screenshot_InReportLog Then	'if the screenshot can be captured.
+'						Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)	'capture the screenshot
+'				End If
+		Case "WARNING"
+				reporter.ReportEvent micWarning, "Warning! ! ! ! ! ! ! ! ! ! !  -- " & StepSummary, StepDescription
+'				if Not g_Flag_DoNot_Capture_Screenshot_InReportLog Then	'if the screenshot can be captured.
+'						Call Capture_Screenshot(Nothing,"Warning", sPath_Screenshot)	'capture the screenshot
+'				End If				
+		Case Else
+				reporter.ReportEvent micDone, StepSummary, StepDescription
+	End Select
+	
+	g_Flag_DoNot_Capture_Screenshot_InReportLog = False	'Make this false in order to capture the screenshots during subsequent failed steps.
+	reporter.Filter = iFilterVal
+	'Call Report_Error_In_Functions(Err, "reportLog")	'report to the test results if there are any runtime errors
+End Sub
+
+'*************************************************************************************************************************************************************************************************************************************
+Public sub Minimize_AnyWindow(Byval sWindowTitle)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: To minimize a specified window (as per the window title.)
+''Return Value:  Nil
+''Arguments: sWindowTitle --> Title of the window which has to be minimized..
+    Dim oChilds
+	Dim iK, iCount
+	Dim sType, sTitle
+
+	sWindowTitle = Ucase(Trim(sWindowTitle))
+	Set oChilds = desktop.ChildObjects(Description.Create)	'get all the objects displayed on Desktop
+
+	iCount = oChilds.count
+	'Loop through each of the desktop element.
+	For iK = 1 to iCount
+			On Error Resume Next	'to handle any run-time error while retrieving the properties.
+			reporter.Filter = rfDisableAll	'disabling the reporting, in order to avoid any error getting reported
+			sType = Ucase(Trim(oChilds(iK-1).GetROProperty("Class Name")))
+			sTitle = Ucase(Trim(oChilds(iK-1).GetROProperty("text")))
+			reporter.Filter = rfEnableAll	'enabling the reporting
+			On Error Goto 0
+			If sType = "WINDOW" and Instr(1, sTitle, sWindowTitle) >0  then	'if the desktop child object is of type Window and having the specified title.
+					On Error Resume Next	'to handle any run-time error while retrieving the properties.
+					err.clear
+					reporter.Filter = rfDisableAll	'disabling the reporting, in order to avoid any error getting reported
+					 oChilds(iK-1).Minimize	'minimize the window.
+					 reporter.Filter = rfEnableAll	'enabling the reporting
+					 If err.number <>0 Then
+						 reportLog micDone, "Error while Minimizing the window", "Window name is:  '" & sTitle & vbcrlf & "Error description is:" & vbcrlf & err.description
+						 err.clear
+					 End If
+					On Error Goto 0
+					 Wait 1
+					 Exit For
+			End If
+	Next
+	Set oChilds = nothing
+	'Call Report_Error_In_Functions(Err, "Minimize_AnyWindow")	'report to the test results if there are any runtime errors
+End Sub
+
+'*************************************************************************************************************************************************************************************************************************************
+Public sub MinimizeMaximize_AnyWindow(Byval sWindowTitle, Byval sMinimizeOrMaximize)
+''Author: 
+''Last Updated: 
+''Category:  General Functions
+''Purpose: To minimize or maximize a specified window (as per the window title.)
+''Return Value:  Nil
+''Arguments: sWindowTitle --> Title of the window which has to be minimized.;  sMinimizeOrMaximize --> Specify "MIN" to minimize the window and "MAX" to maximize the window.
+    Dim oChilds
+	Dim iK, iCount
+	Dim sType, sTitle, sHwnd
+
+	sHwnd = ""
+	sMinimizeOrMaximize = Left(Trim(Ucase(sMinimizeOrMaximize)), 3)
+	sWindowTitle = Ucase(Trim(sWindowTitle))
+	Set oChilds = desktop.ChildObjects(Description.Create)                'get all the objects displayed on Desktop
+	
+	iCount = oChilds.count
+	'Loop through each of the desktop element.
+	For iK = 1 to iCount
+			On Error Resume Next  'to handle any run-time error while retrieving the properties.
+			reporter.Filter = rfDisableAll       'disabling the reporting, in order to avoid any error getting reported
+			sType = Ucase(Trim(oChilds(iK-1).GetROProperty("Class Name")))
+			sTitle = Ucase(Trim(oChilds(iK-1).GetROProperty("text")))
+			reporter.Filter = rfEnableAll        'enabling the reporting
+			On Error Goto 0
+			If sType = "WINDOW" and Instr(1, sTitle, sWindowTitle) >0  then              'if the desktop child object is of type Window and having the specified title.
+					On Error Resume Next  'to handle any run-time error while retrieving the properties.
+					err.clear
+					reporter.Filter = rfDisableAll       'disabling the reporting, in order to avoid any error getting reported
+					if sMinimizeOrMaximize = "MIN" Then
+							oChilds(iK-1).Minimize 'minimize the window.
+					Else
+							oChilds(iK-1).Maximize 'maximize the window.
+					End if
+					 reporter.Filter = rfEnableAll       'enabling the reporting
+					 If err.number <>0 Then
+							 sHwnd = oChilds(iK-1).GetROProperty("hwnd")
+							 If IsNumeric(sHwnd) and sMinimizeOrMaximize = "MIN" Then
+   									Window("hwnd:=" & sHwnd).Minimize
+							 ElseIf IsNumeric(sHwnd) and sMinimizeOrMaximize = "MAX" Then
+									Window("hwnd:=" & sHwnd).Maximize
+							 End If
+							 err.clear
+					 End If
+					On Error Goto 0
+					 Wait 1
+					 Exit For
+			End If
+	Next
+	Set oChilds = nothing
+	Call Report_Error_In_Functions(Err, "MinimizeMaximize_AnyWindow")	'report to the test results if there are any runtime errors
+End Sub
+
+'*************************************************************************************************************************************************************************************************************************************
+'Procedure to add test results to the excel file.
+Private Function AddResultToTestResultsReportExcelSheet(StepDescription,StepResult,StepStatus)
+	On error resume next
+    Err.clear
+    DataTable.GetSheet(m_TestResultReportSheetName).SetCurrentRow m_StepNumber	'set the focus to this row (mentioned in environment variable "StepNumber")
+	
+    DataTable("StepNumber", m_TestResultReportSheetName) = m_StepNumber	'print the step number in excel file.
+	DataTable("StepDescription", m_TestResultReportSheetName) = StepDescription	
+	DataTable("StepResult", m_TestResultReportSheetName) = StepResult
+    DataTable("StepStatus", m_TestResultReportSheetName) = StepStatus
+	DataTable("Time", m_TestResultReportSheetName) = FormatDateToString(Now,"mm/dd/yyyy hh24:mi:ss")	'time stamp of the test step logged.
+    m_StepNumber = m_StepNumber + 1	'increment the step number.
+	
+    If Err.Number <> 0 Then
+		Reporter.ReportEvent micWarning, "Error while logging the test steps to the test results spreadsheet", Err.Number & " - " & Err.Description
+	End If
+	Call ExportTestResultsReportToExcel()	'export the test results sheet.
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "AddResultToTestResultsReportExcelSheet")	'report to the test results if there are any runtime errors
+End Function
+
+'*************************************************************************************************************************************************************************************************************************************
+'Procedure to export the test results sheet to the results excel file.
+Private Function ExportTestResultsReportToExcel()
+	On Error Resume Next
+	err.clear
+    DataTable.ExportSheet  gLogFolderPath & m_TestResultReportSheetName & ".xls", m_TestResultReportSheetName	'export the sheet.
+	If Err.Number <> 0 Then
+		Reporter.ReportEvent micDone, "Error while exporting test results sheet", Err.Number & " - " & Err.Description
+		err.clear
+	End If
+	Call Report_Error_In_Functions(Err, "ExportTestResultsReportToExcel")	'report to the test results if there are any runtime errors
+End Function
+
+'*************************************************************************************************************************************************************************************************************************************
+Public Function Verify_TestObject_Properties(byref objControl, Byval sObjectType, Byval sObjectName, Byval sObjPropertyName_To_Verify, Byval sExpected_Obj_PropertyValue, Byval sValidationDescription)
+
+''Category:  General Functions
+''Purpose: Function to verify the test object properties of a gui control.  Returns True if the specified object property value matches with that of the expected value.
+''Return Value:  True/False
+''Arguments: objControl --> GUI control whose TO Property need to be verified ; sObjectType--> Object type (WebEdit, WebButton etc.) ; sObjectName--> Logical name of the object ; sObjPropertyName_To_Verify--> Property of the GUI control to be verified ; sExpected_Obj_PropertyValue--> Expected value of the property.;  sValidationDescription --> Description of the validation being done.
+
+	On Error Resume Next
+	Dim sPropertyValue, bFlag
+
+	If Left(Ucase(Trim(sExpected_Obj_PropertyValue)), 6) = "<SKIP>" Or Trim(sExpected_Obj_PropertyValue) = "" Then
+			Verify_TestObject_Properties = True
+			Exit Function
+	ElseIf Lcase(Trim(sExpected_Obj_PropertyValue)) = "<blank>" Then
+			sExpected_Obj_PropertyValue = ""
+	End If
+
+	If Lcase(sObjPropertyName_To_Verify) = "selected" and Lcase(sObjectType) = "sapguicheckbox" Then
+			sExpected_Obj_PropertyValue = Lcase(Trim(sExpected_Obj_PropertyValue))
+			If  sExpected_Obj_PropertyValue = "on" or sExpected_Obj_PropertyValue = "true" or sExpected_Obj_PropertyValue = "selected" or sExpected_Obj_PropertyValue = "yes" then
+					sExpected_Obj_PropertyValue = True
+			Else
+					sExpected_Obj_PropertyValue = False
+			End If
+	End If
+	
+	bFlag = False
+	If Strcomp(sObjPropertyName_To_Verify,"exist",1) = 0 Then
+			sPropertyValue = Wait_For_Object(objControl,30)
+			If sPropertyValue = sExpected_Obj_PropertyValue Then
+				PropertyVerify_ReportLog micPass, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+				bFlag = True
+			Else
+				'''''''g_Flag_DoNot_Capture_Screenshot_InReportLog = True	'Not to capture the screenshot in the next immediate step.
+				PropertyVerify_ReportLog micFail, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+			End If
+	Else
+			sPropertyValue = Trim(GetTestObjectPropertyValue(objControl,sObjPropertyName_To_Verify, sObjectName))
+			If (lcase(trim(sPropertyValue)) = "empty" or trim(sPropertyValue)="#0") and lcase(trim(sObjectType)) = "weblist" Then
+					sPropertyValue = empty
+			End If
+			If Strcomp(sPropertyValue,sExpected_Obj_PropertyValue,1) = 0 Then
+					PropertyVerify_ReportLog micPass, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+					bFlag = True
+			Else
+					'''''''''g_Flag_DoNot_Capture_Screenshot_InReportLog = True	'Not to capture the screenshot in the next immediate step.
+					If Isdate(sExpected_Obj_PropertyValue) Then
+							If Return_DateValueComparison(sExpected_Obj_PropertyValue, sPropertyValue) Then
+									bFlag = True
+							End If
+					ElseIf IsNumeric(sExpected_Obj_PropertyValue) Then
+							If Return_Numeric_Comparison(sExpected_Obj_PropertyValue, sPropertyValue) Then
+									bFlag = True
+							End If
+					End If
+					If bFlag Then
+							PropertyVerify_ReportLog micPass, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+					Else
+							PropertyVerify_ReportLog micFail, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+					End If
+			End If
+	End If
+	Verify_TestObject_Properties = bFlag
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "Verify_TestObject_Properties")	'report to the test results if there are any runtime errors
+End Function
+
+'*************************************************************************************************************************************************************************************************************************************
+Public Function Verify_RuntimeObject_Properties(Byref obj_Control, Byval sObjectType, Byval sObjectName, Byval sObjPropertyName_To_Verify, Byval sExpected_Obj_PropertyValue, Byval sValidationDescription)
+''Category:  General Functions
+''Purpose: Function to verify the Runtime object properties of a gui control.  Returns True if the specified object property value matches with that of the expected value.
+
+    Dim sPropertyValue, bFlag
+
+	If Left(Ucase(Trim(sExpected_Obj_PropertyValue)), 6) = "<SKIP>" Or Trim(sExpected_Obj_PropertyValue) = "" Then
+			Verify_RuntimeObject_Properties = True
+			Exit Function
+	ElseIf Lcase(Trim(sExpected_Obj_PropertyValue)) = "<blank>" Then
+			sExpected_Obj_PropertyValue = ""
+	End If
+
+	If Lcase(sObjPropertyName_To_Verify) = "selected" and sObjectType = "sapguicheckbox" Then
+			sExpected_Obj_PropertyValue = Lcase(Trim(sExpected_Obj_PropertyValue))
+			If  sExpected_Obj_PropertyValue = "on" or sExpected_Obj_PropertyValue = "true" or sExpected_Obj_PropertyValue = "selected" or sExpected_Obj_PropertyValue = "yes" then
+					sExpected_Obj_PropertyValue = True
+			Else
+					sExpected_Obj_PropertyValue = False
+			End If
+	End If
+	
+	bFlag = False
+	sObjPropertyName_To_Verify = Trim(sObjPropertyName_To_Verify)
+	'''''''sExpected_PropertyValue = lcase(Trim(sExpected_PropertyValue))
+	If Strcomp(sObjPropertyName_To_Verify,"exist",1) = 0 Then
+			sPropertyValue = Wait_For_Object(obj_Control,30)
+			If sPropertyValue = sExpected_Obj_PropertyValue Then
+				PropertyVerify_ReportLog micPass, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+				bFlag = True
+			Else
+				''''''''''''''''g_Flag_DoNot_Capture_Screenshot_InReportLog = True	'Not to capture the screenshot in the next immediate step.
+				PropertyVerify_ReportLog micFail, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+			End If
+	Else
+			''''''''''sPropertyValue = Trim(GetTestObjectPropertyValue(obj_Control,sObjPropertyName_To_Verify, sObjectName))
+			On Error Resume Next
+			err.clear
+			Execute "sPropertyValue = obj_Control.Object." & sObjPropertyName_To_Verify	'forming a string to retrieve the RO property.  Note that usage of GetROProperty() method may not work for runtime object property.
+			If lcase(trim(sPropertyValue)) = "empty" and lcase(trim(sObjectType)) = "weblist" Then
+					sPropertyValue = empty
+			End If
+			On Error Goto 0
+			If err.Number <> 0 Then
+					g_Flag_DoNot_Capture_Screenshot_InReportLog = True	'Not to capture the screenshot in the next immediate step.
+					reportLog micFail, "Error while retrieving the object property", "There was an error whiel retrieving the object property.  The details are as follows:" & vbcrlf & "Error number = " & err.number & _
+					vbcrlf & "Error Description = " & err.description & vbcrlf & "Object Type = " & sObjectType & vbcrlf & "Object Name = " & sObjectName & vbcrlf & "Property name specified = " & _
+					sObjPropertyName_To_Verify & vbcrlf & "Expected Property value = " & sExpected_Obj_PropertyValue
+			ElseIf sPropertyValue = sExpected_Obj_PropertyValue Then
+					PropertyVerify_ReportLog micPass, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+					bFlag = True
+			Else
+					If Isdate(sExpected_Obj_PropertyValue) Then
+							If Return_DateValueComparison(sExpected_Obj_PropertyValue, sPropertyValue) Then
+									bFlag = True
+							End If
+					ElseIf IsNumeric(sExpected_Obj_PropertyValue) Then
+							If Return_Numeric_Comparison(sExpected_Obj_PropertyValue, sPropertyValue) Then
+									bFlag = True
+							End If
+					End If
+					If bFlag Then
+							PropertyVerify_ReportLog micPass, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+					Else
+							PropertyVerify_ReportLog micFail, sObjectType, sObjectName, sObjPropertyName_To_Verify, sExpected_Obj_PropertyValue, sPropertyValue, sValidationDescription	'report the validation results
+					End If
+			End If
+	End If
+	Verify_RuntimeObject_Properties = bFlag
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "Verify_RuntimeObject_Properties")	'report to the test results if there are any runtime errors
+End Function
+
+'*************************************************************************************************************************************************************************************************************************************
+Public Function Verify_ExpectedResult(Byval sFieldName, Byval sExpectedValue, Byval sActualValue, Byval sValidationDescription)
+''Category:  General Functions
+''Purpose: Function to verify if the expected result is same as the actual result.
+	On Error Resume Next
+	Dim bFlag
+
+	If Left(Ucase(Trim(sExpectedValue)), 6) = "<SKIP>" Then
+			Verify_ExpectedResult = True
+			Exit Function
+	ElseIf Lcase(Trim(sExpectedValue)) = "<blank>" Then
+			sExpectedValue = ""
+	End If
+	
+	bFlag = False
+	If Strcomp(sActualValue,sExpectedValue,1) = 0 Then
+			bFlag = True
+	Else
+			If Isdate(sExpectedValue) Then
+					If Return_DateValueComparison(sExpectedValue, sActualValue) Then
+							bFlag = True
+					End If
+			ElseIf IsNumeric(sExpectedValue) Then
+					If Return_Numeric_Comparison(sExpectedValue, sActualValue) Then
+							bFlag = True
+					End If
+			End If
+	End If
+	
+	If bFlag Then
+			ReportLog micPass, "Verifying Expected Result for field """ & sFieldName & """", sValidationDescription & vbcrlf & vbcrlf & "Following are the details of the validation:" & vbcrlf & _
+			"Field name to be verified = " & sFieldName & vbcrlf & "Expected value = " & Report_Values_ToHandle_Blank(sExpectedValue) & vbcrlf & "Actual value = " & Report_Values_ToHandle_Blank(sActualValue)
+	Else
+			ReportLog micFail, "Verifying Expected Result for field """ & sFieldName & """", sValidationDescription & vbcrlf & vbcrlf & "Following are the details of the validation:" & vbcrlf & _
+			"Field name to be verified = " & sFieldName & vbcrlf & "Expected value = " & Report_Values_ToHandle_Blank(sExpectedValue) & vbcrlf & "Actual value = " & Report_Values_ToHandle_Blank(sActualValue)
+	End If
+
+	Verify_ExpectedResult = bFlag
+	On Error Goto 0
+	Call Report_Error_In_Functions(Err, "Verify_ExpectedResult")	'report to the test results if there are any runtime errors
+End Function
+
+'*************************************************************************************************************************************************************************************************************************************
+Private Sub PropertyVerify_ReportLog(Byval StepResult, Byval sObjectType, Byval sObjectName, Byval sObjPropertyName_To_Verify, Byval sExpected_Obj_PropertyValue, Byval sActualValue, Byval sValidationDescription)
+	Dim sStep, sPassOrFail, sDescription
+	
+	If Instr(1, sObjectName, """") <= 0 Then
+			sObjectName = """" & sObjectName & """"
+	End If
+	sStep = "Verifying object property (" & sObjPropertyName_To_Verify & "): " & sObjectName & " " & sObjectType
+	If StepResult = micPass Then
+			sPassOrFail = "Object property validation passed."
+	Else
+			sPassOrFail = "Object property validation failed."
+	End If
+
+	If Trim(lcase(sObjPropertyName_To_Verify)) = "max length" Then
+			sObjPropertyName_To_Verify = "Maximum Length (i.e. Maximum number of characters that can be accepted)"
+	End If
+
+	If Instr(1, sObjectType, "checkbox",1) > 0 and Instr(1, sObjPropertyName_To_Verify, "selected", 1) > 0 Then
+			If cbool(sExpected_Obj_PropertyValue) = True Then
+					sExpected_Obj_PropertyValue = "Selected"
+			Else
+					sExpected_Obj_PropertyValue = "Not Selected"
+			End If
+			If cbool(sActualValue) = True Then
+					sActualValue = "Selected"
+			Else
+					sActualValue = "Not Selected"
+			End If
+	End If
+
+	sDescription = sValidationDescription & vbcrlf & vbcrlf & "Following are the details of the validation:" & vbcrlf & "GUI control name = " & sObjectName & vbcrlf & "GUI control type = " & sObjectType & vbcrlf & _
+	"Property to be verified = """ & sObjPropertyName_To_Verify & """" & vbcrlf & "Expected property value = " & Report_Values_ToHandle_Blank(sExpected_Obj_PropertyValue) & vbcrlf & _
+	"Actual value = " & Report_Values_ToHandle_Blank(sActualValue)
+    ReportLog StepResult, sStep, sPassOrFail & vbcrlf & vbcrlf & sDescription
+	Call Report_Error_In_Functions(Err, "PropertyVerify_ReportLog")	'report to the test results if there are any runtime errors
+End Sub
+
+'*************************************************************************************************************************************************************************************************************************************
+Public sub SendKeys_Method(Byval sKeyVal)
+	Dim WshShell 
+	set WshShell = CreateObject("WScript.Shell") 
+	WshShell.SendKeys sKeyVal 
+	Set WshShell = NOTHING 
+End Sub 
+
+'*************************************************************************************************************************************************************************************************************************************
+Public  Sub MercuryDeviceReplay_MouseOperations(ByRef obj_Control, ByVal operationType, Byval buttonType, ByVal objectType, ByVal objectName)
+
+''Category:  General Functions
+''Purpose: Procedure to perform the mouse operations like "click", "double click" and "mousemove" on the specified gui control using Mercury Device Replay object.
+''Return Value:  Nil
+  Dim objMouse, iX,iY, iButtonType, bFlag
+
+	If Not obj_Control.Exist(1) Then
+			ReportLog micWarning, "Specified Object does not exist - The mouse operation """ & operationType & """ cannot be performed", "Specified object of type '" & objectType & " and name '" & _
+			objectName & "' does not exist.  Hence, cannot perform the mouse operation """ & operationType & """ on the same object."
+			Exit sub
+	End If
+	
+	If buttonType = "" Then 'making a default value
+		iButtonType = 0 
+	Else
+		iButtonType = buttonType
+	End If
+	Set objMouse = CreateObject("Mercury.DeviceReplay")
+	iX = GetTestObjectPropertyValue(obj_Control,"abs_x", objectName)
+	iY = GetTestObjectPropertyValue(obj_Control,"abs_y", objectName)
+	bFlag = False
+
+	On Error Resume Next
+	Err.clear
+	Select Case Lcase(operationType)
+		Case "click"
+			objMouse.MouseClick iX, iY, iButtonType
+			bFlag = True
+		Case "doubleclick"
+			objMouse.MouseDblClick iX, iY, iButtonType
+			bFlag = True
+		Case "mousemove"
+			objMouse.MouseMove iX, iY
+			bFlag = True
+		Case Else
+			reportLog micWarning, "Invalid mouse operation """ & operationType & """ entered on '" & objectName & "' of type '" & objectType & "'", "Operation " & operationType & " is failed"
+	End Select
+	On Error Goto 0
+	If err.Number <> 0 Then
+			reportLog micWarning, "Error while performing the mouse opearion """ & operationType & """ on the object of name '" & objectName & "' and type '" & objectType & "'", "Error description is: " & _
+			vbcrlf & Err.Number & " - " & err.Description
+			Err.clear
+			bFlag = False
+	End If
+	
+	If bFlag Then	'if the mouse operation is performed successfully.
+		reportLog micDone, operationType & " is performed on " & objectName & " " & objectType, "Operation " & operationType & " is successful"
+	End If
+	Set objMouse = Nothing
+	Call Report_Error_In_Functions(Err, "MercuryDeviceReplay_MouseOperations")	'report to the test results if there are any runtime errors
+End Sub
+
+'*************************************************************************************************************************************************************************************************************************************
+Public Function Return_DateValueComparison(byval dt1, byval dt2)
+''Category:  General Functions
+''Purpose: Function to compare the 2 date values.  Returns True if those 2 date values are equal....or else it will return False.
+
+	dt1 = Replace(dt1, ".", "-")	'some dates will have dot as separator instead of hyphen or slash.
+	dt2 = Replace(dt2, ".", "-")
+	
+	If IsDate(dt1) Then
+		dt1 = DateValue(cdate(dt1))
+	Else
+		dt1 = trim(dt1)
+	End If
+
+	If isdate(dt2) Then
+			dt2 = DateValue(cdate(dt2))
+	Else
+			dt2 = trim(dt2)
+	End If
+
+	If dt1 = dt2 Then
+			Return_DateValueComparison = True
+	Else
+			Return_DateValueComparison = False
+	End If
+	Call Report_Error_In_Functions(Err, "Return_DateValueComparison")	'report to the test results if there are any runtime errors
+End Function
+
+'****************************************************************************************************************************************************************************************************************************
+Public Function Return_Numeric_Comparison(byval sNumber1, byval sNumber2)
+''Category:  General Functions
+''Purpose: Function to compare the 2 numeric string values.  If the those 2 string values are numeric, then a numeric comparison would be performed.  Returns True if those two strings matches (numerically)...or else it will return False.
+
+	If IsNumeric(sNumber1) and IsNumeric(sNumber2) Then
+			If cdbl(sNumber1) = cdbl(sNumber2) Then
+					Return_Numeric_Comparison = True
+			Else
+					Return_Numeric_Comparison = False
+			End If
+	Else
+			If Ucase(Trim(sNumber1)) = Ucase(Trim(sNumber2)) Then
+					Return_Numeric_Comparison = True
+			Else
+					Return_Numeric_Comparison = False
+			End If
+	End If
+	Call Report_Error_In_Functions(Err, "Return_Numeric_Comparison")	'report to the test results if there are any runtime errors
+End Function
+
+'****************************************************************************************************************************************************************************************************************************
+Public Function Return_String_Comparison(Byval String1, Byval String2, Byval b_IgnoreSpaces, ByVal b_IgnoreNewLines)
+''Category:  General Functions
+''Purpose: Function to compare two strings based on the needs such as ignoring spaces within the strings or ignoring the new lines.
+
+	String1 = Ucase(Trim(String1))
+	String2 = Ucase(Trim(String2))
+
+	If Left(String1, 1) = """" and Right(String1, 1) = """" Then
+		String1 = Mid(String1, 2)
+		String1 = Left(String1, Len(String1)-1)
+	End If
+	If Left(String2, 1) = """" and Right(String2, 1) = """" Then
+		String2 = Mid(String2, 2)
+		String2 = Left(String2, Len(String2)-1)
+	End If
+	
+	If b_IgnoreSpaces Then
+			String1 = Replace(String1, " ", "")
+			String1 = Replace(String1, vbTab, "")
+			String2 = Replace(String2, " ", "")
+			String2 = Replace(String2, vbTab, "")
+	End If
+
+	If b_IgnoreNewLines Then
+			String1 = Replace(String1, vbCrLf, "")
+			String1 = Replace(String1, vbCr, "")
+			String1 = Replace(String1, vbLf, "")
+			String2 = Replace(String2, vbCrLf, "")
+			String2 = Replace(String2, vbCr, "")
+			String2 = Replace(String2, vbLf, "")
+	End If
+	
+	If String1 = String2 Then
+			Return_String_Comparison = True
+	Else
+			Return_String_Comparison = False
+	End If
+	Call Report_Error_In_Functions(Err, "Return_String_Comparison")	'report to the test results if there are any runtime errors
+End Function
+
+'****************************************************************************************************************************************************************************************************************************
+Public Function Is_DateOrNumericValue_Within_SpecifiedRange(Byval sSpecified_DateOrNumber_Range, Byval sDateOrNumber_To_Compare)
+
+''Category:  General Functions
+''Purpose: 	Function to check if a numeric/date value lies within the specified range.  Returns TRUE if the specified value is within the specified range.  Or else, it will return FALSE.
+''Return Value:  True/False
+	Dim arr_Dates_Number
+	Dim iK
+	
+	arr_Dates_Number = Split(sSpecified_DateOrNumber_Range, "|")
+	If IsDate(arr_Dates_Number(0)) and IsDate(arr_Dates_Number(1)) and Isdate(sDateOrNumber_To_Compare) Then
+			If Cdate(sDateOrNumber_To_Compare) >= Cdate(arr_Dates_Number(0)) and Cdate(sDateOrNumber_To_Compare) <= Cdate(arr_Dates_Number(1)) Then
+					Is_DateOrNumericValue_Within_SpecifiedRange = True
+			ElseIf Cdate(sDateOrNumber_To_Compare) >= Cdate(arr_Dates_Number(1)) and Cdate(sDateOrNumber_To_Compare) <= Cdate(arr_Dates_Number(0)) Then
+					Is_DateOrNumericValue_Within_SpecifiedRange = True
+			Else
+					Is_DateOrNumericValue_Within_SpecifiedRange = False
+			End If
+	ElseIf IsNumeric(arr_Dates_Number(0)) and IsNumeric(arr_Dates_Number(1)) and IsNumeric(sDateOrNumber_To_Compare) Then
+			If Cdbl(sDateOrNumber_To_Compare) >= Cdbl(arr_Dates_Number(0)) and Cdbl(sDateOrNumber_To_Compare) <= Cdbl(arr_Dates_Number(1)) Then
+					Is_DateOrNumericValue_Within_SpecifiedRange = True
+			ElseIf Cdbl(sDateOrNumber_To_Compare) >= Cdbl(arr_Dates_Number(1)) and Cdbl(sDateOrNumber_To_Compare) <= Cdbl(arr_Dates_Number(0)) Then
+					Is_DateOrNumericValue_Within_SpecifiedRange = True
+			Else
+					Is_DateOrNumericValue_Within_SpecifiedRange = False
+			End If
+	Else
+			Is_DateOrNumericValue_Within_SpecifiedRange = False
+	End If
+	Call Report_Error_In_Functions(Err, "Is_DateOrNumericValue_Within_SpecifiedRange")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Report_Values_ToHandle_Blank(Byval sValue)
+
+''Category:  General Functions
+''Purpose: This function returns the word "<blank>" if the argument sValue is blank.  Or else it will return the same value as that of sValue. 
+
+	If trim(sValue) = "" Then
+		sValue = "<blank>"
+	ElseIf IsNull(sValue) Then
+		sValue = "<Null>"
+	End If
+   Report_Values_ToHandle_Blank = sValue
+   Call Report_Error_In_Functions(Err, "Report_Values_ToHandle_Blank")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Wait_Until_Invisible(Byref obj_Control)
+
+''Category:  General Functions
+''Purpose: Function to wait until the specified control is visible (gets loaded into the window).   If the specified control is found, then TRUE will be returned, or else it returns FALSE.
+
+	Dim iTimer
+
+	iTimer = Timer
+	Do Until (Not(Check_Object_Exists(obj_Control, 1)) Or ((Timer - iTimer) > gOBJECT_SYNC_TIME))
+		Wait 1
+	Loop
+
+	If Not(Check_Object_Exists(obj_Control, 1)) Then
+			Wait_Until_Invisible = True
+	Else
+			Wait_Until_Invisible = False
+	End If
+	Call Report_Error_In_Functions(Err, "Wait_Until_Invisible")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Wait_Until_Invisible_ObjectAsString(Byval sObject_String)
+''Category:  General Functions
+''Purpose: Function to wait until the specified control is visible (gets loaded into the window).   If the specified control is found, then TRUE will be returned, or else it returns FALSE.  Note that, the specified control needs to be passed as a string value(forming the object), because if it is passed as an object argument to this function, sometimes the control shows as existing eventhough it is not exisiting.
+
+
+	Dim iTimer, bFlag
+
+	iTimer = Timer
+	Do While True
+		Execute "bFlag = " & sObject_String & ".Exist(1)"
+		If (Not(bFlag) Or ((Timer - iTimer) > gOBJECT_SYNC_TIME)) Then
+				Exit Do
+		End If
+		Wait 1
+	Loop
+
+	Execute "bFlag = " & sObject_String & ".Exist(1)"
+	If Not(bFlag) Then
+			Wait_Until_Invisible_ObjectAsString = True
+	Else
+			Wait_Until_Invisible_ObjectAsString = False
+	End If
+	Call Report_Error_In_Functions(Err, "Wait_Until_Invisible_ObjectAsString")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Truncate_String(Byval Main_String, Byval Truncate_Characters, Byval End_Or_Begninning_of_MainString)
+
+''Category:  General Functions
+''Purpose: Procedure to truncate the specified characters either from Beginning or from End of a Main String
+
+	Dim iLength_trunc
+	Dim sMain_TruncCharacters_Extracted, sNew_String
+
+	Main_String = Trim(Main_String)
+	Truncate_Characters = Trim(Truncate_Characters)
+	iLength_trunc = Len(Truncate_Characters)
+	If Len(Main_String) < iLength_trunc Then	'If length of the Main_String is lesser than the length of the Truncate_Characters, then Truncaction is not possible..  Hence exit from the function.
+			Truncate_String = Main_String
+			Exit Function
+	End If
+
+	'Standardizing the keywords.
+	If Left(Trim(Ucase(End_Or_Begninning_of_MainString)), 1) = "B" Then
+			End_Or_Begninning_of_MainString = "B"
+	Else
+			End_Or_Begninning_of_MainString = "E"
+	End If
+
+	If End_Or_Begninning_of_MainString = "E" Then	'if end of the string is to be truncated.
+			sMain_TruncCharacters_Extracted = Right(Main_String, iLength_trunc)
+			sNew_String = Left(Main_String, Len(Main_String) - iLength_trunc)
+	Else	'if beginning of the string is to be truncated.
+			sMain_TruncCharacters_Extracted = Left(Main_String, iLength_trunc)
+			sNew_String = Right(Main_String, Len(Main_String) - iLength_trunc)
+	End If
+
+	If sMain_TruncCharacters_Extracted = Truncate_Characters Then	'if the number of characters truncated is equal to the specified number of characters for truncation.
+			Truncate_String = sNew_String
+	Else
+			Truncate_String = Main_String
+	End If
+	Call Report_Error_In_Functions(Err, "Truncate_String")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function String_Remove_NewLines(Byval sStringVal)
+''Category:  General Functions
+''Purpose: Function which returns a string after removing the newline characters.
+
+	sStringVal = Replace(sStringVal, vblf, "")
+	sStringVal = Replace(sStringVal, vbcr, "")
+	sStringVal = Replace(sStringVal, vbcrlf, "")
+	String_Remove_NewLines = sStringVal
+	Call Report_Error_In_Functions(Err, "String_Remove_NewLines")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Private Function ReturnDate_ShortFormat_FromDelimitedString(Byval sString)
+	Dim arr_Dates
+	Dim iK, strX
+	
+	arr_Dates = Split(sString, "|")
+	
+	For iK = 0 To Ubound(arr_Dates)
+			If IsDate(arr_Dates(iK)) Then
+					arr_Dates(iK) = FormatDateTime(arr_Dates(iK), 2)
+			End If
+			If iK = 0 Then
+					strX = arr_Dates(iK)
+			Else
+					strX = strX & "|" & arr_Dates(iK)
+			End If
+	Next
+	ReturnDate_ShortFormat_FromDelimitedString = strX
+	Call Report_Error_In_Functions(Err, "ReturnDate_ShortFormat_FromDelimitedString")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub DialogBoxes_Handling_RetrieveAllMessages(ByRef sOutput_Msg, ByRef sOutput_Title)
+
+''Category:  Web Based Functions
+''Purpose: To handle expected/unexpected popups in the web application.
+
+	Dim iPoupCount, sMsg, sTitle
+
+	sOutput_Msg = ""
+	sOutput_Title = ""
+
+	If Not(Dialog("Generic").Exist(1)) Then
+			Exit Sub	'exit immediately if there are no opened dialog box.
+	End If
+	iPoupCount = 0
+	Do While True
+			If Dialog("Generic").Exist(1) Then
+					iPoupCount = iPoupCount + 1
+					If iPoupCount > 10 Then
+							ReportLog micFail, "Series of unexpected popups appeared", "A series of unexpected popups appeared.  Please refer the above steps for more details.  May not be able to proceed with the test."
+							Exit Sub
+					End If
+					
+					Call DialogBox_GetMessage(Dialog("Generic"), sMsg, sTitle)
+					sOutput_Msg = sOutput_Msg & vbcrlf & sMsg
+					sOutput_Title = sOutput_Title & vbcrlf & sTitle
+					If Dialog("Generic").WinButton("OK").Exist(1) and Instr(1, sMsg, "close this window", 1) < 1 Then
+							Dialog("Generic").WinButton("OK").Click
+					ElseIf Dialog("Generic").WinButton("Cancel").Exist(1) Then
+							Dialog("Generic").WinButton("Cancel").Click
+					Else
+							Dialog("Generic").Close
+					End if
+					Call Wait_For_Object(Dialog("Generic"), 3)
+			Else
+					Exit Sub
+			End If
+	Loop
+
+'''''''    If Not(Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").Exist(1)) Then
+'''''''			Exit Sub	'exit immediately if there are no opened dialog box.
+'''''''	End If
+'''''''	iPoupCount = 0
+'''''''	iCount_NotAppeared = 0
+'''''''	Do While True
+'''''''			If Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").Exist(2) Then
+'''''''					iPoupCount = iPoupCount + 1
+'''''''					If iPoupCount > 15 Then
+'''''''							ReportLog micFail, "Series of unexpected popups appeared", "A series of unexpected popups appeared.  Please refer the above steps for more details.  May not be able to proceed with the test."
+'''''''							Exit Sub
+'''''''					End If
+'''''''					
+'''''''					Call DialogBox_GetMessage(Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0"), sMsg, sTitle)
+'''''''					sOutput_Msg = sOutput_Msg & vbcrlf & sMsg
+'''''''					sOutput_Title = sOutput_Title & vbcrlf & sTitle
+'''''''                    If StringPatternCompare("Security*", sTitle) Or Instr(1, sTitle,"SIEBEL", 1) > 0 Then
+'''''''							If Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "text:=((.Yes)|(Yes))").Exist(1) Then
+'''''''                                    Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "text:=((.Yes)|(Yes))").Click 
+'''''''									ReportLog micDone, """Yes"" button clicked in the popup", "Clicked ""Yes"" button in the popup"
+'''''''							Else
+'''''''									If Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "text:=OK").Exist(1) Then
+'''''''											Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "text:=OK").Click
+'''''''											ReportLog micDone, """OK"" button clicked in the popup", "Clicked ""OK"" button in the popup"
+'''''''                                    ElseIf Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "index:=0").Exist(1) Then
+'''''''											Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "index:=0").Click
+'''''''											ReportLog micDone, "First button in the popup clicked", "Clicked the first button in the popup"
+'''''''									Else
+'''''''											Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").Close
+'''''''											ReportLog micDone, "Closing the popup", "Popup is being closed."
+'''''''									End if
+'''''''							End if
+'''''''					Else
+'''''''							If Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "text:=OK").Exist(1) Then
+'''''''									Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "text:=OK").Click
+'''''''									ReportLog micDone, """OK"" button clicked in the popup", "Clicked ""OK"" button in the popup"
+'''''''							'ElseIf Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "index:=0").Exist(1) Then
+'''''''									'Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").WinButton("nativeclass:=Button", "index:=0").Click
+'''''''									'ReportLog micDone, "First button in the popup clicked", "Clicked the first button in the popup"
+'''''''							Else
+'''''''									Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").Close
+'''''''									ReportLog micDone, "Closing the popup", "Popup is being closed."
+'''''''							End if
+''''''''''							Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0").Close
+''''''''''							ReportLog micDone, "Closing the popup", "Popup is being closed."
+'''''''					End If
+'''''''					Call Wait_For_Object(Dialog("nativeclass:=#32770", "windowextendedstyle:=65793","index:=0"), 3)
+'''''''			Else
+'''''''					iCount_NotAppeared = iCount_NotAppeared + 1
+'''''''					if iCount_NotAppeared >= 1 Then
+'''''''							Exit Do
+'''''''					End If
+'''''''					Wait 1
+'''''''			End If
+'''''''	Loop
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub DialogBox_GetMessage(Byref oDialogbox, ByRef sOutput_MessageContent, Byref sOutput_Title)
+
+''Category:  Web Based Functions
+''Purpose: To get the message content and as well as the title of the popup/dialogbox in the web application.
+
+	Dim oStatic, oDesc
+	Dim iCount, iK, sMsg
+
+	sOutput_MessageContent = ""
+	sOutput_Title = ""
+
+	If Not(oDialogbox.Exist(1)) Then
+			Exit Sub
+	End If
+	
+	Set oDesc = Description.Create
+	oDesc("nativeclass").Value = "Static"
+	oDesc("window id").Value = "65535"
+	
+	Set oStatic = oDialogbox.ChildObjects(oDesc)
+	iCount = oStatic.Count
+	For iK = 1 to iCount
+		sMsg = sMsg & oStatic(iK-1).GetROProperty("text") & vbcrlf
+	Next
+
+	sOutput_MessageContent = sMsg
+	sOutput_Title = oDialogbox.GetROProperty("text")
+	ReportLog micDone, "|#|#|#|#|# Dialogbox/Popup details", "Displayed title of the popup is:  " & Report_Values_ToHandle_Blank(sOutput_Title) & vbcrlf & vbcrlf & "Displayed message is:  " & Report_Values_ToHandle_Blank(sOutput_MessageContent)
+	Call Capture_Screenshot(oDialogbox, "Dialogbox", "")	'capture the screenshot.
+	
+	Set oDesc = Nothing
+	Set oStatic = Nothing
+	'Call Report_Error_In_Functions(Err, "DialogBox_GetMessage")	'report to the test results if there are any runtime errors
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Extract_Number_From_String(Byval sString)
+
+''Category:  General functions
+''Purpose: To extract the first occurrence of the non decimal number contained in a string.  If the string doesn't contain any numeric value, then an empty string will be returned.
+Dim iK, iLen, sChar, sWord
+
+	sWord = ""	'note that empty is also considered as numeric (but not empty string)
+	sString = Trim(sString)
+	iLen = Len(sString)
+	For iK = 1 To iLen
+			sChar = Mid(sString, iK, 1)
+			
+			If IsNumeric(sChar) Then
+					sWord = sWord & sChar
+			ElseIf sChar = "." and Instr(1, sWord, ".") < 1 Then
+					sWord = sWord & sChar
+			ElseIf sChar <> "," Then
+					If IsNumeric(sWord) Then
+							Extract_Number_From_String = sWord
+							Exit Function
+					End If
+					sWord = ""
+			End If
+	Next
+
+	sWord = Trim(sWord)
+	If IsNumeric(sWord) Then
+			Extract_Number_From_String = sWord
+	Else
+			Extract_Number_From_String = ""
+	End If
+	Call Report_Error_In_Functions(Err, "Extract_Number_From_String")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function String_GetDelimited_EntitiesCount(Byval sString, Byval sDelimiter)
+
+''Category:  General functions
+''Purpose: To get the count of entities in a string separated by delimiter.
+
+	Dim arr_Val
+
+	If sString = "" Then
+			ReDim arr_Val(0)
+			arr_Val(0) = ""
+	Else
+			arr_Val = Split(sString, sDelimiter, -1,1)
+	End if
+	String_GetDelimited_EntitiesCount = Ubound(arr_Val) + 1
+	Call Report_Error_In_Functions(Err, "String_GetDelimited_EntitiesCount")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function CompareValue_With_ArrayElements(Byval arr_SpecifiedArray, Byval ValueToMatch, ByRef iOutput_Matching_Array_Element_Index)
+''Category:  General functions
+''Purpose: To check if the specified value matches with any of the array elements.
+
+	Dim iK
+
+	For iK = 0 To Ubound(arr_SpecifiedArray)
+			If Ucase(Trim(arr_SpecifiedArray(iK))) = Ucase(Trim(ValueToMatch)) and trim(ValueToMatch) <> "" Then
+					CompareValue_With_ArrayElements = True
+					iOutput_Matching_Array_Element_Index = iK
+					Exit Function
+			End If
+	Next
+
+	CompareValue_With_ArrayElements = False
+	iOutput_Matching_Array_Element_Index = -1
+	Call Report_Error_In_Functions(Err, "CompareValue_With_ArrayElements")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function DataTable_GetCellValue(Byval sColumnName, byval sSheetName)
+
+''Category:  General Functions
+''Purpose: 	Function to fetch the value from the specified column of the dataset (in current row) from the corresponding datasheet.
+	Dim strX
+	
+    On Error Resume Next
+	Reporter.Filter = rfDisableAll
+	err.clear
+	strX = Datatable.Value(sColumnName, sSheetName)
+	Reporter.Filter = rfEnableAll
+	If err.Number <> 0 Then
+			DataTable_GetCellValue = ""
+			'ReportLog micDone, "! ! ! ! ! ! ! ! Error while retrieving dataset value", err.description & vbcrlf & "Specified sheet is:  " & Ucase(sSheetName)
+	Else
+			If Return_String_Comparison(strX, "Date_GetDateValue_FirstDayOfNextMonth", true, true) Then
+					DataTable_GetCellValue = Date_GetDateValue_FirstDayOfNextMonth(date)
+			ElseIf Return_String_Comparison(strX, "Date_GetDateValue_LastDayOfMonth", true, true) Then
+					DataTable_GetCellValue = Date_GetDateValue_LastDayOfMonth(date)
+			ElseIf Return_String_Comparison(strX, "Date_GetDateValue_FirstDayOfMonth", true, true) Then
+					DataTable_GetCellValue =  Cdate("01-" & Month(date) & "-" & Year(date))
+			Else
+					strX = String_Remove_NewLines(strX)	'Removes newline characters.
+					DataTable_GetCellValue = GetAutogenerated_FieldValue(strX)
+			End If
+	End If
+	On Error Goto 0
+End Function
+	
+''**********************************************************************************************************************************************************************************************************************************
+Public Function DataTable_get_ActualTotalRows(Byval sSheetName)
+''Category:  General Functions
+''Purpose: 	Function to fetch the total number of rows in the dataset.  If there are more than 10 blank rows at a stretch in the dataset sheet, then it returns only the number of rows before those 10 blank rows.  i.e.  if there the dataset sheet contains some data in first 50 rows and then if the next 10 rows are blank and again if it contains some data from 72nd row, then this function returns 50 as the total number of rows (ignoring the data in the row 72)
+
+	Dim iTotalRows, iRow, iContinous_Blanks, iColumnCount
+	Dim bFlag_Loop_Aborted
+
+	iContinous_Blanks = 0
+	bFlag_Loop_Aborted = False
+	
+	iTotalRows = DataTable.GetSheet(sSheetName).GetRowCount
+	iColumnCount = DataTable.GetSheet(sSheetName).GetParameterCount
+	If iColumnCount > 5 Then
+			iColumnCount = 5
+	End If
+	
+	For iRow = gDATATABLE_START_ROWNUM To iTotalRows
+			DataTable.GetSheet(sSheetName).SetCurrentRow iRow
+			
+			If Lcase(Trim(DataTable.Value(1, sSheetName))) = "exit" Then
+					'bFlag_Loop_Aborted = True
+					Exit For
+			ElseIf DataTable_Check_AllColumnsBlank_InCurrentRow(sSheetName, iColumnCount) Then
+					iContinous_Blanks = iContinous_Blanks + 1
+					If iContinous_Blanks > 5 Then
+							iRow = iRow - 5
+							bFlag_Loop_Aborted = True
+							Exit For
+					End If
+			Else
+					iContinous_Blanks = 0
+			End If
+	Next
+	If Not bFlag_Loop_Aborted Then
+			iRow = iRow - 1
+	End If
+	
+	DataTable_get_ActualTotalRows = iRow
+	Call Report_Error_In_Functions(Err, "DataTable_get_ActualTotalRows")	'report to the test results if there are any runtime errors
+End Function
+
+''**********************************************************************************************************************************************************************************************************************************
+'checks if all the columns in the dataset under the current row contains any value.   If so, it returns False.
+Private Function DataTable_Check_AllColumnsBlank_InCurrentRow(Byval sSheetName, Byval iColumnCount)
+	Dim iCol, bFlag_AllBlanks
+
+	Err.clear
+	bFlag_AllBlanks = True
+
+	If iColumnCount > 5 Then
+			iColumnCount = 5
+	End If
+
+	For iCol = 1 to iColumnCount
+			If Trim(DataTable.Value(iCol, sSheetName)) <> "" Then
+					bFlag_AllBlanks = False
+					Exit For
+			End If
+	Next
+
+	DataTable_Check_AllColumnsBlank_InCurrentRow = bFlag_AllBlanks
+	Call Report_Error_In_Functions(Err, "DataTable_Check_AllColumnsBlank_InCurrentRow")	'report to the test results if there are any runtime errors
+End Function
+
+''**********************************************************************************************************************************************************************************************************************************
+Public Function GetRowNumber_InExcelColumn(Byval Column_Name_or_Number, Byval sValueToSearch, ByVal iSearch_FromRow, Byval iSearch_ToRow, ByRef oWorkSheet)
+
+''Category:  General Functions
+''Purpose: 	Function to get the row number with respect to a specified value searched under a specified column in the excel sheet.  If the specified value is not searched, it returns zero.
+Dim iK, iCol
+
+	If IsNumeric(Column_Name_or_Number) Then
+		icol = Column_Name_or_Number
+	else
+		icol = GetColumnNumber_InExcelRow(1, "Column_Name_or_Number", oWorkSheet)
+	End If
+	
+	For iK = iSearch_FromRow to iSearch_ToRow
+		If trim(oWorkSheet.Cells(iK, iCol).Value) = trim(sValueToSearch) Then
+			GetRowNumber_InExcelColumn = iK
+			Exit Function
+		End If
+	Next
+
+	GetRowNumber_InExcelColumn = 0
+	Call Report_Error_In_Functions(Err, "GetRowNumber_InExcelColumn")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function GetColumnNumber_InExcelRow(ByVal iRow_Number, Byval sValueToSearch, ByRef oWorkSheet)
+''Category:  General Functions
+''Purpose: 	to get the column number of an excel sheet.  This can also be used for finding the column number with respect to a specified value in any row.
+Dim iK
+
+	For iK = 1 to 256
+		If trim(oWorkSheet.Cells(iRow_Number, iK).Value) = trim(sValueToSearch) Then
+			GetColumnNumber_InExcelRow = iK
+			Exit Function
+		End If
+	Next
+
+	GetColumnNumber_InExcelRow = 0
+	Call Report_Error_In_Functions(Err, "GetColumnNumber_InExcelRow")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+'Function to execute a statement with error handler.
+Public Function Execute_Statement_With_ErrorHandler(Byval s_Statement_to_execute, ByRef s_ReturnValue_VariableName)
+
+''Category:  General Functions
+''Purpose: 	To execute a script statement by applying error handler.
+ On Error Resume Next
+	err.clear
+	reporter.Filter = rfDisableAll
+	Execute s_Statement_to_execute
+	Execute_Statement_With_ErrorHandler = err.number
+	reporter.Filter = rfEnableAll
+   On Error Goto 0
+   If Trim(s_ReturnValue_VariableName) <> "" Then
+		Execute "s_ReturnValue_VariableName=" & s_ReturnValue_VariableName
+   End If
+   Call Report_Error_In_Functions(Err, "Execute_Statement_With_ErrorHandler")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+'Procedure to select the first occurrence of the item from combobox matching a specified text.
+Public Sub Select_In_Combobox_HavingSimilarText(ByRef oComboBox, Byval sLogicalName, Byval ValueToSelectFromCombo)
+
+''Category:  General Functions
+''Purpose: 	To select a value from combobox.  This can also be used for selecting a value from combobox where in the specified value to be selected forms a part of the actual existing value in the combobox.
+
+	Dim iK, iCount
+	Dim sComboVal
+
+	If ValueToSelectFromCombo = "" Or Lcase(Trim(ValueToSelectFromCombo)) = "<skip>" or IsEmpty(ValueToSelectFromCombo) Then
+			Exit Sub
+	ElseIf Ltrim(Trim(ValueToSelectFromCombo)) = "<blank>" Then
+			ValueToSelectFromCombo = ""
+	ElseIf Left(Trim(ValueToSelectFromCombo), 1) = "#" Then
+			oComboBox.Select ValueToSelectFromCombo
+			Exit sub
+	End If
+
+	If Not(oComboBox.Exist(2)) Then
+			ReportLog micFail, "Combo/List box not found", "Specified combo/list box with name '" & sLogicalName & "' is not found in the application."
+			Exit sub
+	End If
+
+	iCount = oComboBox.GetROProperty("itemscount")
+	For iK = 1 To iCount
+			sComboVal = oComboBox.GetItem(iK)
+			If Trim(sComboVal) <> "" Then
+					If Instr(1, Ucase(Trim(sComboVal)), Ucase(Trim(ValueToSelectFromCombo))) > 0 Or Instr(1, Ucase(Trim(ValueToSelectFromCombo)), Ucase(Trim(sComboVal))) > 0 Then
+							'If the specified value to be selected in the combobox is contained within the current item of the combobox.
+							oComboBox.Select "#" & iK
+							Exit For
+					End If
+			End IF
+	Next
+
+	If iK > iCount Then
+			reportLog micWarning, "Specified Value not found in combobox", "The specified value '" & ValueToSelectFromCombo & "' was not found in the combobox of '" & oComboBox.GetROProperty("attachedtext") & "'."
+	End If
+	Call Report_Error_In_Functions(Err, "Select_In_Combobox_HavingSimilarText")	'report to the test results if there are any runtime errors
+End Sub
+
+'***************************************************************************************************************************************************************************************************************************************
+Private Function DateDifference_LastDayOrFirstDayOfMonth_To_InputDate(Byval dt_InputDate, Byval ToCalculateForLastDay)
+	Dim sLastDayOrFirstDayOfMonth
+
+	sLastDayOrFirstDayOfMonth = GetNoOfDaysInMonth(dt_InputDate)
+	If ToCalculateForLastDay then
+			sLastDayOrFirstDayOfMonth = Cdate(Month(dt_InputDate) & "/" & sLastDayOrFirstDayOfMonth & "/" & Year(dt_InputDate))
+	Else
+			sLastDayOrFirstDayOfMonth = Cdate(Month(dt_InputDate) & "/01/" & Year(dt_InputDate))
+	End if
+	DateDifference_LastDayOrFirstDayOfMonth_To_InputDate = Abs(DateDiff("d", sLastDayOrFirstDayOfMonth, dt_InputDate)) + 1	'including the specified day
+	Call Report_Error_In_Functions(Err, "DateDifference_LastDayOrFirstDayOfMonth_To_InputDate")	'report to the test results if there are any runtime errors
+End Function
+
+'*******************************************************************************************************************************************************************************************************************************************
+Public Function GetNoOfDaysInMonth(byval dt_Date)
+''Category:  General Functions
+''Purpose: 	To get the number of days in a specified month (or date)
+
+		Dim iMonth
+
+		iMonth = Month(dt_Date)
+		If  iMonth = 2 And (Year(dt_Date) mod 4) = 0 Then
+			GetNoOfDaysInMonth = 29	''days in February month in case of leap year
+		ElseIf iMonth = 1 Or iMonth = 3 Or iMonth = 5 Or iMonth = 7 Or iMonth = 8 Or iMonth = 10 Or iMonth = 12 Then
+			GetNoOfDaysInMonth = 31	'Months which are having 31 days
+		ElseIf iMonth = 4 Or iMonth = 6 Or iMonth = 9 Or iMonth = 11 Then
+			GetNoOfDaysInMonth = 30	'Months which are having 30 days.
+		Else
+			GetNoOfDaysInMonth = 28	'This case will be the February month in non-leap year.
+		End If
+		Call Report_Error_In_Functions(Err, "GetNoOfDaysInMonth")	'report to the test results if there are any runtime errors
+End Function
+
+'*******************************************************************************************************************************************************************************************************************************************
+Public Function DataTable_GetRow_ForSpecifiedSearch_InSheet(Byval sSheetName, Byval arr_ColumnNames_To_Search, Byval arr_ColumnValues_To_Search, Byval iSearchFrom_RowNumber )
+''Category:  General Functions
+''Purpose: 	To get the row number with respect to specified search values (in multiple columns)
+
+	Dim iRowNumber_Searched, iRow, iTotalrows, iX, iCurrent_ActiveRow, iContinuous_Blank_Rows, iColumnCount
+	Dim bFlag_Searched, strX
+
+	iColumnCount = DataTable.GetSheet(sSheetName).GetParameterCount
+	If iColumnCount > 5 Then
+			iColumnCount = 5
+	End If
+	
+	iCurrent_ActiveRow = DataTable.GetSheet(sSheetName).GetCurrentRow
+	On Error Resume Next
+	iRowNumber_Searched = 0
+ 	If iSearchFrom_RowNumber < gDATATABLE_START_ROWNUM Then
+		iSearchFrom_RowNumber = gDATATABLE_START_ROWNUM
+	End If
+
+	''''''''''iTotalrows = DataTable_get_ActualTotalRows(sSheetName)
+	iTotalrows = DataTable.GetSheet(sSheetName).GetRowCount 
+	
+	If Not(IsArray(arr_ColumnNames_To_Search)) Then
+			strX = arr_ColumnNames_To_Search
+            arr_ColumnNames_To_Search = Split(strX, "|")
+	End If
+	If Not(IsArray(arr_ColumnValues_To_Search)) Then
+			strX = arr_ColumnValues_To_Search
+            arr_ColumnValues_To_Search = Split(strX, "|")
+	End If
+
+	'Loop through each row of the dataset and find the row whose data matches with the specified values (in specified columns)
+	For iRow = iSearchFrom_RowNumber To iTotalrows
+			bFlag_Searched = False
+            DataTable.GetSheet(sSheetName).SetCurrentRow iRow
+			If Lcase(Trim(DataTable.Value(1, sSheetName))) = "exit" Then
+					Exit for
+			ElseIf DataTable_Check_AllColumnsBlank_InCurrentRow(sSheetName, iColumnCount) Then
+					iContinuous_Blank_Rows = iContinuous_Blank_Rows + 1
+					If iContinuous_Blank_Rows > 5 Then
+							Exit For
+					end if
+			Else
+					iContinuous_Blank_Rows = 0
+			End If
+			
+			'Loop to check if all the specified values (in specified columns) matches with that of the current row of the dataset.  If anyone of the column value does not match, move to the next row for comparing the specified data.
+			For iX = 0 to Ubound(arr_ColumnNames_To_Search)	
+					If Not(Return_String_Comparison(DataTable_GetCellValue(arr_ColumnNames_To_Search(iX), sSheetName), arr_ColumnValues_To_Search(iX), True, true)) Then
+							bFlag_Searched = False	
+							Exit For
+					Else
+							bFlag_Searched = True
+					End If
+			Next	'For iX = 0 to Ubound(arr_ColumnNames_To_Search)
+
+			If bFlag_Searched Then	'if the specified data under specified columns are searched, this flag will be True.
+					iRowNumber_Searched = DataTable.GetSheet(sSheetName).GetCurrentRow
+					Exit For
+			End If
+	Next
+
+	DataTable_GetRow_ForSpecifiedSearch_InSheet = iRowNumber_Searched	'Note that, if the specified set of data is not searched in the datatable sheet, zero will be returned by this function.
+	If iRowNumber_Searched = 0 Then	'if the row is not searched, then set back the focus to the originally focussed row.
+			DataTable.GetSheet(sSheetName).SetCurrentRow iCurrent_ActiveRow
+	End If
+	Call Report_Error_In_Functions(Err, "DataTable_GetRow_ForSpecifiedSearch_InSheet")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function createDataSheetWithColumns(SheetName,ColName,NewSheet)
+Dim i
+If NewSheet = "Yes" Then
+	DataTable.AddSheet(SheetName)
+End If	
+	For i = 0 to Ubound(ColName)
+		DataTable.GetSheet(SheetName).AddParameter ColName(i),""
+	Next
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Check_SAPObject_Exists(ByRef obj_SapControl, Byval Wait_In_Seconds)
+
+''Category:  General Functions
+''Purpose: 	To check if the specified object exists in the application.  this function is specially applicable for SAP object where in "Exist()" method doesn't take into consideration the number of seconds to wait.
+	Dim iWaitSec, bFlag_Exists
+
+	On Error Resume Next
+	bFlag_Exists = False
+	If Not(IsNumeric(Wait_In_Seconds)) Then
+			Wait_In_Seconds = 5
+	End If
+	iWaitSec = Timer
+	
+	Do While True
+			bFlag_Exists = obj_SapControl.Exist(1)
+			If bFlag_Exists Then	'note that, whatever seconds given in bracket is ignored by QTP
+					Exit Do
+			ElseIf ((Timer - iWaitSec) > Wait_In_Seconds) Then
+					Exit Do
+			End If
+	Loop
+	Check_SAPObject_Exists = bFlag_Exists
+	Call Report_Error_In_Functions(Err, "Check_SAPObject_Exists")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub Close_Screen(Byref obj_Screen, Byref obj_Button_Click_to_Close, Byval s_ScreenName, Byval s_ButtonName_and_Class)
+''Category:  General Functions
+''Purpose: 	To Close the popup/screen in the application either by pressing a button as specified or directly closing the same (with "Close" method).  This also handles the unexpected popups(or error messages) which appears before /after closing the screen.  Note that this procedure can be used to close any type of screen.
+
+	If Check_SAPSiebelObject_Exists(obj_Screen, 2) Then
+			If Not(obj_Button_Click_to_Close is Nothing) Then
+					If Check_SAPSiebelObject_Exists(obj_Button_Click_to_Close, 1) Then
+							obj_Button_Click_to_Close.Click
+							'Wait 2
+					Else
+							ReportLog micWarning, "Specified object """ & s_ButtonName_and_Class & """ does not exist", "Specified object """ & s_ButtonName_and_Class & """ does not exist.  Closing the parent screen """ & s_ScreenName & """ without clicking on this object."
+							obj_Screen.Close
+					End If
+			Else
+					If Trim(s_ScreenName) <> "" Then
+							ReportLog micDone, "Closing the screen:  """ & s_ScreenName & """", ""
+					End If
+					obj_Screen.Close
+			End If	'If Not(obj_Button_Click_to_Close is Nothing) Then
+			Call DialogBoxes_Handling_RetrieveAllMessages("", "")	'Handle if there are any unexpected dialog boxes.
+	End If
+	Call Report_Error_In_Functions(Err, "Close_Screen")	'report to the test results if there are any runtime errors
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function StringPatternCompare(byval sPattern, Byval sStringToBeCompared)
+
+''Category:  General Functions
+''Purpose: 	To compares 2 strings with/without regular expression.  Returns True if matched, or else returns False.  While comparing the strings using this method, Spaces are ignored.
+Dim oRegExp
+	Dim bCompared
+
+	If Lcase(Trim(sPattern)) = "<any_value>" Then
+			If Trim(sStringToBeCompared) <> "" Then
+					StringPatternCompare = True
+			Else
+					StringPatternCompare = False
+			End If
+			Exit Function
+	End If
+
+	On Error Resume Next
+	err.clear
+	bCompared = False
+	sPattern = Trim(sPattern)
+	If left(sPattern, 1) <> "*" and left(sPattern, 2) <> "\d" then
+		sPattern = "^" & sPattern	'to match the beginning portion of the string (before the regular expression)
+	ElseIf Left(sPattern, 1) = "*" Then
+		sPattern = Mid(sPattern, 2)	'it works without *.  if * is provided as first character, an error will be thrown.
+	End If
+	
+	If right(sPattern, 1) <> "*" and Right(sPattern, 2) <> "\d" Then
+		sPattern = sPattern & "$"	'to match the end portion of the string (after the regular expression)
+	End If
+
+	Set oRegExp = New RegExp
+	oRegExp.Global = true
+	oRegExp.IgnoreCase=True
+	oRegExp.Pattern = Replace(sPattern, " ", "")
+	sStringToBeCompared = Replace(sStringToBeCompared, " ", "")
+	bCompared = oRegExp.Test(sStringToBeCompared)	'This method returns True/False depending on the string match.
+	Set oRegExp = nothing
+	StringPatternCompare = bCompared
+	Call Report_Error_In_Functions(err, "StringPatternCompare")	'report to the test results if there are any runtime errors
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub Report_Error_In_Functions(Byref obj_Err, Byval sFunctionName)
+
+''Category:  General Functions
+''Purpose: 	To report if there are any errors in the called function.
+
+ 	If obj_Err.Number <> 0 Then
+			Reporter.ReportEvent micWarning, "Error in function:  """ & sFunctionName & "()""", "Error Number:  " & obj_Err.Number & vbcrlf & "Error description:" & vbcrlf & obj_Err.Description
+			obj_Err.clear
+	End If
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Date_GetDateValue_FirstDayOfNextMonth(Byval dt_SpecifiedDate)
+
+''Category:  Date related Functions
+''Purpose: 	To get the date corresponding to the first day of the succeeding month of the specfied date.
+
+	Dim dt_DateValue
+
+	dt_DateValue = DateAdd("m", 1, dt_SpecifiedDate)
+	Date_GetDateValue_FirstDayOfNextMonth = Cdate("01-" & Date_GetMonthValue(dt_DateValue, "mmm") & "-" & Year(dt_DateValue))
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Date_GetDateValue_LastDayOfMonth(Byval dt_DateValue)
+''Category:  Date related Functions
+''Purpose: 	To get the date corresponding to the last day of the month of the specfied date.
+	Dim iNoOfDaysInMonth
+
+	iNoOfDaysInMonth = GetNoOfDaysInMonth(dt_DateValue)
+	Date_GetDateValue_LastDayOfMonth = Cdate(iNoOfDaysInMonth & "-" & Date_GetMonthValue(dt_DateValue, "mmm") & "-" & Year(dt_DateValue))
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Date_GetMonthValue(Byval dt_DateValue, Byval sFormat)
+
+''Category:  General Functions
+''Purpose: 	To get the value of month of the specified date in the specified format
+
+		Dim sMonth
+			
+		sFormat = Lcase(Trim(sFormat))
+		If sFormat = "month" Then
+				Select Case Month(dt_DateValue)
+					Case 1
+							sMonth = "January"
+					Case 2
+							sMonth = "February"
+					Case 3
+							sMonth = "March"
+					Case 4
+							sMonth = "April"
+					Case 5
+							sMonth = "May"
+					Case 6
+							sMonth = "June"
+					Case 7
+							sMonth = "July"
+					Case 8
+							sMonth = "August"
+					Case 9
+							sMonth = "September"
+					Case 10
+							sMonth = "October"
+					Case 11
+							sMonth = "November"
+					Case 12
+							sMonth = "December"
+				End Select
+		ElseIf sFormat = "mmm" Then
+				Select Case Month(dt_DateValue)
+					Case 1
+							sMonth = "Jan"
+					Case 2
+							sMonth = "Feb"
+					Case 3
+							sMonth = "Mar"
+					Case 4
+							sMonth = "Apr"
+					Case 5
+							sMonth = "May"
+					Case 6
+							sMonth = "Jun"
+					Case 7
+							sMonth = "Jul"
+					Case 8
+							sMonth = "Aug"
+					Case 9
+							sMonth = "Sep"
+					Case 10
+							sMonth = "Oct"
+					Case 11
+							sMonth = "Nov"
+					Case 12
+							sMonth = "Dec"
+				End Select
+		Else
+					sMonth = Month(dt_DateValue)
+		End If
+		Date_GetMonthValue = sMonth
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function DataTable_getSheetNames_InExcelFile(Byval sFilePath)
+
+''Category:  General Functions
+''Purpose: 	To return all the sheet names contained in an excel file.
+
+	Dim oExcelApp, oWorkBook, oSheetsCollection, oSheet
+	Dim sSheetNames
+
+	sSheetNames = ""
+	Set oExcelApp = CreateObject("Excel.Application")
+	Set oWorkBook = oExcelApp.Workbooks.Open(sFilePath)
+	Set oSheetsCollection = oWorkBook.Sheets
+	For each oSheet In oSheetsCollection
+			If sSheetNames = "" Then
+					sSheetNames = oSheet.Name
+			Else
+					sSheetNames = sSheetNames & "|" & oSheet.Name
+			End If
+	Next
+
+    oWorkBook.Close False
+	oExcelApp.Quit
+	Set oExcelApp = Nothing
+	Set oWorkBook = Nothing
+	Set oSheetsCollection = Nothing
+	Set oSheet = Nothing
+	
+	DataTable_getSheetNames_InExcelFile = sSheetNames
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub TestSettings_ChangeBrowserNavigationTime(Byval iNewTime_In_Sec)
+
+''Category:  Generic Functions
+''Purpose:  To change the Browser Navigation Time under Test Settings --> Web tab. 
+		Dim qtApp 'As QuickTest.Application ' Declare the application object variable 
+
+		Set qtApp = CreateObject("QuickTest.Application") ' Create the application object 
+        'qtApp.Launch ' Start QuickTest 
+        qtApp.Test.Settings.Web.BrowserNavigationTimeout = CLng(iNewTime_In_Sec * 1000) 
+        Set qtApp = Nothing ' Release the Application object 
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function TestSettings_GetBrowserNavigationTime_InSec()
+
+''Category:  Generic Functions
+''Purpose:  To get the current browser navigation time under Test Settings --> Web tab.
+
+		Dim qtApp 'As QuickTest.Application ' Declare the application object variable 
+
+		Set qtApp = CreateObject("QuickTest.Application") ' Create the application object 
+        'qtApp.Launch ' Start QuickTest 
+		TestSettings_GetBrowserNavigationTime_InSec = (qtApp.Test.Settings.Web.BrowserNavigationTimeout)/1000
+        Set qtApp = Nothing ' Release the Application object 
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+'Format of Specification:  <auto_generate><Prefix><Suffix><Length>
+Private Function GetAutogenerated_FieldValue(Byval sSpecification)
+
+''Category:  General Functions
+''Purpose: This function returns the autogenerated data for the specified specification.  This can be used for auto-generating the test data based on a pattern.  Note that this can be specified in the dataset in order to get the auto-generated test data.
+
+	Dim sPrefix, sSuffix, sAutoGenString, sAutoGenChars, sOriginalString
+	Dim iLength, iPos
+	Dim bFlag
+	Dim arr_Specs
+
+	sOriginalString = sSpecification
+    If Instr(1, sSpecification, "<auto_generate>", 1) <= 0 Then	'if not required to autogenerate the value.
+			GetAutogenerated_FieldValue = sSpecification
+			Exit Function
+	End If
+	sSpecification = Trim(sSpecification)
+	sSpecification = Truncate_String(sSpecification, "<", "B")
+	sSpecification = Truncate_String(sSpecification, ">", "E")
+	
+	'Remove the spaces at the delimiter
+	sSpecification = Replace(sSpecification, "> <", "><")	'if there are single space b/t ">" and "<"
+	sSpecification = Replace(sSpecification, ">  <", "><")	'if there are double space b/t ">" and "<"
+	sSpecification = Replace(sSpecification, ">   <", "><")	'if there are triple space b/t ">" and "<"
+
+	arr_Specs = Split(sSpecification, "><")
+	If Ubound(arr_Specs) < 3 Then	'if the specification is wrongly specified.
+			ReDim Preserve arr_Specs(3)
+	End If
+	sPrefix = Trim(arr_Specs(1))	'0th element is <auto_generate>
+	sSuffix = Trim(arr_Specs(2))
+	iLength = Trim(arr_Specs(3))
+	If Not(IsNumeric(iLength)) Or IsEmpty(iLength) Then
+			iLength = 0
+	else
+			iLength = CInt(iLength)
+	end if
+	
+	sAutoGenChars = FormatDateToString(now, "mmddhh24miss")
+	sAutoGenString = sPrefix & sAutoGenChars & sSuffix
+	If iLength >= Len(sAutoGenString) or iLength = 0 Then
+			GetAutogenerated_FieldValue = sAutoGenString
+	Else
+			If iLength > (Len(sPrefix) + Len(sSuffix)) Then
+					iLength = iLength - Len(sPrefix) - Len(sSuffix)
+					GetAutogenerated_FieldValue = sPrefix & Right(sAutoGenChars, iLength) & sSuffix
+			Else
+					GetAutogenerated_FieldValue = Right(sPrefix & sSuffix, iLength)
+			End If
+	End If
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub ExcelFileObject_WriteData(Byval sFilePath, Byval sSheetName, Byval iRow, Byval iCol, Byval sValue)
+
+''Category:  Excel Functions
+''Purpose: 	To write a value to the specified excel file in the specified sheet and specified cell
+Dim oExcelApp, oWorkBook, oSheet
+	Dim sSheetNames
+
+	sSheetNames = ""
+	Set oExcelApp = CreateObject("Excel.Application")
+	Set oWorkBook = oExcelApp.Workbooks.Open(sFilePath)
+	Set oSheet = oWorkBook.Sheets(sSheetName)
+	oSheet.Cells(iRow, iCol).Value = sValue
+
+	oWorkBook.Save
+    oWorkBook.Close
+	oExcelApp.Quit
+	Set oExcelApp = Nothing
+	Set oWorkBook = Nothing
+	Set oSheet = Nothing
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public function DataTable_GetAllMatchingValues_UnderColumn(Byval sSheetName, Byval sColumns_for_SearchCriteria, Byval sColumnValues_To_Search, Byval sColumnName_ValuesToRetrieve)
+
+''Category:  Generic Functions
+''Purpose:  To get the list of all the values(separated with a delimiter pipe symbol) under a column based on the matching values under the specified columns.
+	Dim iTotalRows, iRow, iCol, iLastFoundRow
+	Dim arr_ColumnNames, arr_Values
+	Dim bFlag, bFlag_AllRowsRetrieval
+	Dim sMatching_Values_Retrieved
+
+	sMatching_Values_Retrieved = ""
+	iLastFoundRow = 0
+	If Trim(sColumns_for_SearchCriteria) = "" Or Lcase(Trim(sColumns_for_SearchCriteria)) = "<none>" Or Lcase(Trim(sColumns_for_SearchCriteria)) = "<skip>" Then
+		bFlag_AllRowsRetrieval = True
+	Else
+		bFlag_AllRowsRetrieval = False
+		arr_ColumnNames = Split(sColumns_for_SearchCriteria, "|")
+		arr_Values = Split(sColumnValues_To_Search, "|")
+	End if
+
+    iTotalRows = DataTable_get_ActualTotalRows(sSheetName)
+	For iRow = gDATATABLE_START_ROWNUM To iTotalRows
+			bFlag = True
+			DataTable.GetSheet(sSheetName).SetCurrentRow iRow
+
+			If Not bFlag_AllRowsRetrieval Then
+					For iCol = 0 To Ubound(arr_ColumnNames)
+							If Not(Return_String_Comparison(DataTable_GetCellValue(arr_ColumnNames(iCol), sSheetName), arr_Values(iCol), true, true)) Then
+									bFlag = False
+									Exit For
+							End If
+					Next
+			End If
+
+			If bFlag Then
+					iLastFoundRow = iRow
+					If sMatching_Values_Retrieved = "" Then
+							sMatching_Values_Retrieved = DataTable_GetCellValue(sColumnName_ValuesToRetrieve, sSheetName)
+					Else
+							sMatching_Values_Retrieved = sMatching_Values_Retrieved & "|" & DataTable_GetCellValue(sColumnName_ValuesToRetrieve, sSheetName)
+					End If
+			End If
+	Next
+	DataTable_GetAllMatchingValues_UnderColumn = sMatching_Values_Retrieved
+	If iLastFoundRow > 0 Then
+			DataTable.GetSheet(sSheetName).SetCurrentRow iLastFoundRow
+	End If
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub DataTable_ClearColumnValues(Byval sSheetName, Byval sColumnName)
+
+''Category:  Generic Functions
+''Purpose:  to clear all the values under a column in the datasheet.
+
+	Dim iRows, iK
+
+	'check if the column exists.
+	On Error Resume Next
+	err.clear
+	reporter.Filter = rfDisableAll
+	iK = DataTable.Value(sColumnName, sSheetName)
+	reporter.Filter = rfEnableAll
+	If err.Number <> 0 Then
+			Err.clear
+			Exit Sub
+	End If
+
+	iRows = DataTable_get_ActualTotalRows(sSheetName)
+	For iK = gDATATABLE_START_ROWNUM to iRows
+			Datatable.GetSheet(sSheetName).SetCurrentRow iK
+			DataTable.Value(sColumnName, sSheetName) = ""
+	Next
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public sub Array_AssignValue_ToAllArrayElements(ByRef Array_To_Be_Assigned, Byval Value_To_Assign)
+
+''Category:  Generic Functions
+''Purpose:  To assign a value to all elements of an array
+Dim iK
+
+	For iK = 0 To Ubound(Array_To_Be_Assigned)
+			Array_To_Be_Assigned(iK) = Value_To_Assign
+	Next
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub Report_Create_ReportString(Byval micStatus, Byval sContentToBeAdded, ByRef s_InOut_AlreadyCreated_ReportString)
+''Category:  General Functions
+''Purpose:  To create a test results report string.  Current content will be appended to the previous content of the string and a new line character will be appended.
+
+	If micStatus = micPass Then
+			s_InOut_AlreadyCreated_ReportString = s_InOut_AlreadyCreated_ReportString & "Passed --> " & sContentToBeAdded & vbcrlf
+	Elseif micStatus = micFail Then
+			s_InOut_AlreadyCreated_ReportString = s_InOut_AlreadyCreated_ReportString & "Failed --> " & sContentToBeAdded & vbcrlf
+	Else
+			s_InOut_AlreadyCreated_ReportString = s_InOut_AlreadyCreated_ReportString & sContentToBeAdded & vbcrlf
+	End If
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function GetObject_Descriptive_Program(ByRef obj_Parent, Byval sProperties_Values_To_identify)
+''Author: Harish
+''Last Updated: 20/02/2012
+''Category:  Generic Functions
+''Purpose: Function to get an object from the prarent object based on the descriptions.
+''Return Value:  Object control (if not found it returns Nothing)
+''Arguments: sProperties_Values --> Specify a combination of properties and respective values to fetch the control descriptively.  Use a delimiter "|" for each set of property/value combination.  Use ":=" symbol to specify property and value.
+''Example Usage: 
+''set objLink = GetObject_Descriptive_Program(Browser("Calendar").Page("HP Service Manager"), "classname:=Link|text:=Login")
+''objLink.click
+	Dim oDesc, oChildObjects
+	Dim iK, arrPropertiesValues, sProperty, sValue, iPos, iCount, i_absX
+
+	Set oDesc = Description.Create
+	arrPropertiesValues = Split(sProperties_Values_To_identify, "|")
+	For iK = 0 To Ubound(arrPropertiesValues)
+			sProperty = ""
+			sValue = ""
+			iPos = Instr(1, arrPropertiesValues(iK), ":=")
+			sProperty = Mid(arrPropertiesValues(iK), 1, iPos-1 )
+			sValue = Mid(arrPropertiesValues(iK), iPos+2)
+			oDesc(sProperty).Value = sValue
+	Next
+
+	set oChildObjects  = obj_Parent.ChildObjects(oDesc)
+	Set GetObject_Descriptive_Program = Nothing
+	If oChildObjects.Count > 0 Then
+			iCount = oChildObjects.Count
+			For iK = 0 to (iCount-1)
+					i_absX = 0
+					i_absX = oChildObjects(iK).GetROProperty("abs_x")
+					If i_absX > 0 Then
+							Set GetObject_Descriptive_Program = oChildObjects(iK)
+							Exit For
+					End If
+			Next
+	End If
+
+	Set oDesc = Nothing
+	Set oChildObjects = Nothing
+End Function
+
+'************************************************************************************************************'***********************************************************************************************************************************
+Public Function Wait_For_ROProperty(ByRef objControl, Byval sTestObjProperty, Byval Expected_PropertyValue, Byval sCondition_for_ActualPropertyValue, Byval iWaitTime_In_seconds, Byref Output_Actual_PropertyValue)
+
+''Category:  General Functions
+''Purpose: 	To wait till the specified RO property value of the GUI control  meets the expected condition.
+
+	Dim iTimer, bFlag, iK
+	Dim arr_ExpectedPropertyValue
+
+	sCondition_for_ActualPropertyValue = Trim(sCondition_for_ActualPropertyValue)
+	If sCondition_for_ActualPropertyValue <> ">" and sCondition_for_ActualPropertyValue <> "<" and sCondition_for_ActualPropertyValue <> ">=" and sCondition_for_ActualPropertyValue <> "<=" and sCondition_for_ActualPropertyValue <> "<>" Then
+			sCondition_for_ActualPropertyValue = "="
+	End If
+	arr_ExpectedPropertyValue = Split(Expected_PropertyValue, "<OR>", -1, 1)
+	
+	iTimer = 1
+	bFlag = False
+	Do Until ((iTimer > iWaitTime_In_seconds) Or bFlag)
+			Output_Actual_PropertyValue = ""
+			Output_Actual_PropertyValue = objControl.GetROProperty(sTestObjProperty)
+			For iK = 0 to Ubound(arr_ExpectedPropertyValue)
+					If IsNumeric(Output_Actual_PropertyValue) and IsNumeric(arr_ExpectedPropertyValue(iK)) Then
+							bFlag = Eval(cdbl(Output_Actual_PropertyValue) & sCondition_for_ActualPropertyValue & cdbl(arr_ExpectedPropertyValue(iK)))
+					ElseIf IsDate(Output_Actual_PropertyValue) and IsDate(arr_ExpectedPropertyValue(iK)) Then
+							bFlag = Eval(cdate(Output_Actual_PropertyValue) & sCondition_for_ActualPropertyValue & cdate(arr_ExpectedPropertyValue(iK)))
+					Else
+							bFlag = Eval(chr(34) & Trim(Lcase(Output_Actual_PropertyValue)) & chr(34) & sCondition_for_ActualPropertyValue & chr(34) & Trim(Lcase(arr_ExpectedPropertyValue(iK))) & chr(34))
+					End if
+					
+					If bFlag Then
+							Exit Do
+					End If
+			Next 'iK
+			iTimer = iTimer + 1
+			Wait 1
+	Loop
+	Wait_For_ROProperty = bFlag
+End Function
+
+'************************************************************************************************************'***********************************************************************************************************************************
+Public Function Proceed_Inputting_Data(Byval InputTestData, Byval s_ActionToPerform, Byval sControlClassName)
+''Category:  Siebel Functions
+''Purpose: To determine if the specified action is to be ignored.
+
+	Dim bFlag, strX
+
+	s_ActionToPerform = Lcase(Trim(s_ActionToPerform))
+	sControlClassName = Lcase(Trim(sControlClassName))
+	bFlag = True
+	If Left(Lcase(Trim(InputTestData)), 6) = "<skip>" Then	'if "<SKIP>" keyword is specified, don't perform any s_ActionToPerform on this control
+            bFlag = False
+	ElseIf InputTestData = "" and (s_ActionToPerform = "set" Or s_ActionToPerform = "settext" Or s_ActionToPerform = "selectdatetime_siebcalendar" Or s_ActionToPerform = "select" Or s_ActionToPerform = "checkboxset" Or s_ActionToPerform = "setcelldata") Then
+			bFlag = False
+	ElseiF Instr(1, InputTestData, "|") > 0 Then
+			strX = Trim(InputTestData)
+			strX = Replace(strX, "|", "")
+			strX = Replace(strX, "<skip>", "", 1, -1, 1)
+			If Trim(strX) = "" Then
+					bFlag = False
+			End If
+	ElseIf Ucase(Trim(InputTestData)) = "<BLANK>" then
+			'InputTestData = ""
+	End If
+	Proceed_Inputting_Data = bFlag
+End Function
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub DataTable_SetColumnsData_ForSearchedRows(Byval sSheetName, Byval sColumns_for_SearchCriteria, Byval sColumnValues_To_Search, Byval sColumnName_ToUpdateValue, Byval sValue_ToUpdate)
+
+''Category:  Generic Functions
+''Purpose:  To update the values of a column  under all the searched rows.
+	Dim iTotalRows, iRow, iCol, iLastFoundRow
+	Dim arr_ColumnNames, arr_Values
+	Dim bFlag
+
+	iLastFoundRow = 0
+	arr_ColumnNames = Split(sColumns_for_SearchCriteria, "|")
+	arr_Values = Split(sColumnValues_To_Search, "|")
+
+    iTotalRows = DataTable_get_ActualTotalRows(sSheetName)
+	For iRow = gDATATABLE_START_ROWNUM To iTotalRows
+			bFlag = True
+			DataTable.GetSheet(sSheetName).SetCurrentRow iRow
+			For iCol = 0 To Ubound(arr_ColumnNames)
+					If Not(Return_String_Comparison(DataTable_GetCellValue(arr_ColumnNames(iCol), sSheetName), arr_Values(iCol), true, true)) Then
+							bFlag = False
+							Exit For
+					End If
+			Next
+			If bFlag Then
+					iLastFoundRow = iRow
+					DataTable.Value(sColumnName_ToUpdateValue, sSheetName) = sValue_ToUpdate
+			End If
+	Next
+
+	If iLastFoundRow > 0 Then
+			DataTable.GetSheet(sSheetName).SetCurrentRow iLastFoundRow
+	End If
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub Terminate_System_Processes(Byval sProcessName)
+
+''Category:  Generic Functions
+''Purpose: To terminate the specified process running in the Windows OS
+
+	Dim objWMIService, obj_Process, obj_ListOfProcesses
+	Dim strComputer 
+
+	strComputer = "."
+	Set objWMIService = GetObject("winmgmts:{impersonationLevel=impersonate}!\\" & strComputer & "\root\cimv2")
+
+	Set obj_ListOfProcesses = objWMIService.ExecQuery("Select * from Win32_Process Where Name like " & sProcessName)
+	For Each obj_Process in obj_ListOfProcesses		
+		Reporter.ReportEvent micDone, "Closing the process:  " & obj_Process.name, "Process ID = " & obj_Process.ProcessID
+		obj_Process.Terminate()
+		Wait 1
+	Next
+
+	set objWMIService=Nothing
+	Set obj_Process = nothing
+	Set obj_ListOfProcesses = nothing
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Sub setValue_EnvironmentVariable(Byval sVariableName, Byval sValue)
+''Category:  Generic Functions
+''Purpose: To set the value of the system/user environment variable (not QTP Environment variable).
+ Dim WshShell, WshEnv
+   ' How to Set External System Environmet variables
+   Set WshShell = CreateObject("WScript.Shell")
+   Set WshEnv = WshShell.Environment("USER")
+
+   WshEnv(sVariableName) = sValue
+   Set WshShell = nothing
+   Set WshEnv = nothing
+End Sub
+
+'*************************************************************************************************************************************************************************************************************************************
+Public Function getValue_EnvironmentVariable(Byval sVariableName)
+''Category:  Generic Functions
+''Purpose: To get the value of the system/user environment variable (not QTP Environment variable).
+Dim WshShell, WshEnv
+	Set WshShell = CreateObject("WScript.Shell")
+	Set WshEnv = WshShell.Environment("USER")
+	
+	getValue_EnvironmentVariable = WshEnv(sVariableName)	
+	Set WshShell = Nothing
+	Set WshEnv = Nothing
+End Function
+
+'*************************************************************************************************************************************************************************************************************************************
+Public Sub Array_ReplaceArrayElements(Byval sOriginalValue_to_be_replaced, Byval sNewReplacement_Value, ByRef arr_InOut_Array)
+
+''Category:  General Functions
+''Purpose: 	To replace the specified value in the array elements with the new value specified by the user.
+	Dim iK
+
+	For iK = 0 To Ubound(arr_InOut_Array)
+			If IsNull(sOriginalValue_to_be_replaced) Then
+					If Isnull(arr_InOut_Array(iK)) Then
+							arr_InOut_Array(iK) = sNewReplacement_Value
+					End If
+			ElseIf IsEmpty(sOriginalValue_to_be_replaced) Then
+					If IsEmpty(arr_InOut_Array(iK)) Then
+							arr_InOut_Array(iK) = sNewReplacement_Value
+					End If
+			Elseif arr_InOut_Array(iK) = sOriginalValue_to_be_replaced Then
+					arr_InOut_Array(iK) = sNewReplacement_Value
+			End If
+	Next 'iK
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public sub RunPrograms_DOSbased(byval sPath_Program)
+
+
+''Category:  WebTable related Functions
+''Purpose: 	To Run the programs/files/commands in DOS
+
+	Dim obj_Shell
+
+	Set obj_Shell = createobject("WScript.Shell")
+	ReportLog micDone, "Execution of the program/file/path: " & sPath_Program, ""
+	obj_Shell.Run sPath_Program
+	Set obj_shell = Nothing
+End Sub
+
+'*****************************************************************************************************************'*****************************************************************************************************************
+Public Function Round_ToLarger(byVal i_RndNumber)
+
+Dim sLen, iLoop, iDLoop, iWholeNum, iDeciNum
+sLen = 0
+		For iLoop = 1 to len(i_RndNumber)
+			If mid(i_RndNumber,iLoop,1) = "." Then
+					Exit For
+			Else
+					If iWholeNum = "" Then
+						 iWholeNum = mid(i_RndNumber,iLoop,1)
+					Else
+						iWholeNum = iWholeNum & mid(i_RndNumber,iLoop,1)
+					End If
+			End If
+		Next
+
+		For iDLoop = iLoop+1 to  len(i_RndNumber)
+				If sLen < 2Then
+						If iDeciNum = "" Then
+							 iDeciNum = mid(i_RndNumber,iDLoop,1)
+							 sLen = sLen + 1
+						Else
+							iDeciNum = iDeciNum & mid(i_RndNumber,iDLoop,1)
+							sLen = sLen + 1
+						End If
+				Else
+					If mid(i_RndNumber,iDLoop,1) >= 5 Then
+							iDeciNum = iDeciNum+1
+							Exit For
+					End If
+				End If
+		Next
+
+		Round_ToLarger = iWholeNum & "." & iDeciNum
+
+End Function
+
+'***************************************************************************************************************************************************************************************************************************************************
+Private Function Round_ToWhole(byVal i_RndNumber)
+
+   Dim sLen, iLoop, iDLoop, iWholeNum, iDeciNum
+	sLen = 0
+
+		For iLoop = 1 to len(i_RndNumber)
+			If mid(i_RndNumber,iLoop,1) = "." Then
+					Exit For
+			Else
+					If iWholeNum = "" Then
+						 iWholeNum = mid(i_RndNumber,iLoop,1)
+					Else
+						iWholeNum = iWholeNum & mid(i_RndNumber,iLoop,1)
+					End If
+			End If
+		Next
+
+		If instr(1,i_RndNumber,".") > 0 Then
+			If len(i_RndNumber) > (iLoop+1) Then
+        		If mid(i_RndNumber,iLoop+1,1) >= 5 Then
+					iWholeNum = iWholeNum + 1
+				End If
+			End If
+		End If 			
+
+		Round_ToWhole = iWholeNum
+
+End Function
+
+'************************************************************************
+'This function takes a string as input, removes leading zeros, and returns output
+Function TrimLZ(ByVal str)  
+   If Left(str, 1) = "0" Then
+      TrimLZ = TrimLZ(Mid(str, 2, Len(str)))
+   Else
+      TrimLZ = str
+   End If
+End Function
+
+'************************************************************************
+'This function takes a string as input, removes trailing zeros, and returns output
+Function TrimRZ(ByVal str)  
+   If right(str, 1) = "0" Then
+      TrimRZ = TrimRZ(Mid(str,1,Len(str)-1))
+   Else
+      TrimRZ = str
+   End If
+End Function
+
+'************************************************************************
+'To trim a character from left side, and returns output
+Function TrimLChar(ByVal str,ByVal sChar)  
+   If Left(str, 1) = sChar Then
+      TrimLChar = TrimLChar(Mid(str, 2, Len(str)))
+   Else
+      TrimLChar = str
+   End If
+End Function
+
+'************************************************************************
+'To trim a character from right side, and returns output
+Function TrimRChar(ByVal str,ByVal sChar)  
+   If right(str, 1) = sChar Then
+      TrimRChar = TrimRChar(Mid(str,1,Len(str)-1))
+   Else
+      TrimRChar = str
+   End If
+End Function
+
+'************************************************************************
+Function DateFormat(dtDate_dot)
+             dtDate= formatdatetime(dtDate_dot,2)
+           If (Month(dtDate) < 10 ) and  (Day(dtDate) < 10) Then
+               dtNewDate = ("0"&Month(dtDate)&"/0"&Day(dtDate)&"/"&Year(dtDate)) 
+            ElseIf (Month(dtDate) < 10 ) and  (Day(dtDate) >= 10) Then
+                dtNewDate = ("0"&Month(dtDate)&"/"&Day(dtDate)&"/"&Year(dtDate))  
+            ElseIf (Month(dtDate) = 10 ) and  (Day(dtDate) < 10) Then
+                 dtNewDate = Month(dtDate)&"/0"&Day(dtDate)&"/"&Year(dtDate) 
+            End If
+            DateFormat=  dtNewDate
+End Function
+
+'************************************************************************
+Function DateFormat_NoDelimiter(dtDate_dot)
+           dtDate= formatdatetime(dtDate_dot,2)
+           If (Month(dtDate) < 10 ) and  (Day(dtDate) < 10) Then
+               dtNewDate = Year(dtDate)&"0"&Month(dtDate)&"0"&Day(dtDate)
+            ElseIf (Month(dtDate) < 10 ) and  (Day(dtDate) >= 10) Then
+                dtNewDate = Year(dtDate)&"0"&Month(dtDate)&Day(dtDate)
+            ElseIf (Month(dtDate) = 10 ) and  (Day(dtDate) < 10) Then
+                 dtNewDate = Year(dtDate)&Month(dtDate)&"0"&Day(dtDate)
+            End If
+            DateFormat_NoDelimiter=  dtNewDate
+End Function
+
+'************************************************************************
+Public Function ConvertAmountPostive(sAmount)   
+	   sAmount=FormatNumber(sAmount,2)
+	   If sAmount < 0 Then
+	      ConvertAmountPostive=Replace(sAmount,"-","")
+          Else 
+              ConvertAmountPostive = sAmount
+	  End If
+End Function
+
+'************************************************************************
+'Function to read text from text file
+Public Function ReadFromTextFile(fileName)
+Const ForReading = 1
+Dim fso,FileObj,strValue(),i
+    i=-1
+ReDim strValue(i)
+Set fso = CreateObject("Scripting.FileSystemObject")
+Set FileObj = fso.OpenTextFile(fileName,ForReading,False)
+Do  While FileObj.AtEndOfLine <> True
+         i=i+1
+ReDim Preserve strValue(i) 
+            strValue(i) = FileObj.ReadLine 
+Loop
+  FileObj.close
+  ReadFromTextFile = strValue
+End Function
+
+'************************************************************************
+'Function to wait until the Object Exist
+Public Function WaitUntilObjExist(guiComponentTypeValue)
+	For i = 0 to 24
+		If SAPGuiSession("guicomponenttype:="&guiComponentTypeValue,"type:=GuiSession","name:=ses.*").Exist Then
+			Exit For
+		Else
+			Wait 1
+		End If
+	Next	
+End Function
+
+'************************************************************************
+Public Function DataTable_GetRow_ForSpecifiedApp(Byval sSheetName, Byval arr_ColumnNames_To_Search, Byval arr_ColumnValues_To_Search, Byval iSearchFrom_RowNumber )
+''Category:  General Functions
+''Purpose:     To get the row number with respect to specified search values (in multiple columns)
+Dim iRowNumber_Searched, iRow, iTotalrows, iX, iCurrent_ActiveRow, iContinuous_Blank_Rows, iColumnCount
+Dim bFlag_Searched, strX
+    iColumnCount = DataTable.GetSheet(sSheetName).GetParameterCount
+If iColumnCount > 5 Then
+            iColumnCount = 5
+End If
+    iCurrent_ActiveRow = DataTable.GetSheet(sSheetName).GetCurrentRow
+On Error Resume Next
+    iRowNumber_Searched = 0
+If iSearchFrom_RowNumber < gDATATABLE_START_ROWNUM Then
+        iSearchFrom_RowNumber = gDATATABLE_START_ROWNUM
+End If
+''''''''''iTotalrows = DataTable_get_ActualTotalRows(sSheetName)
+    iTotalrows = DataTable.GetSheet(sSheetName).GetRowCount 
+If Not(IsArray(arr_ColumnNames_To_Search)) Then
+            strX = arr_ColumnNames_To_Search
+            arr_ColumnNames_To_Search = Split(strX, "|")
+End If
+If Not(IsArray(arr_ColumnValues_To_Search)) Then
+            strX = arr_ColumnValues_To_Search
+            arr_ColumnValues_To_Search = Split(strX, "|")
+End If
+'Loop through each row of the dataset and find the row whose data matches with the specified values (in specified columns)
+For iRow = iSearchFrom_RowNumber To iTotalrows
+            bFlag_Searched = False
+            DataTable.GetSheet(sSheetName).SetCurrentRow iRow
+If Lcase(Trim(DataTable.Value(1, sSheetName))) = "exit" Then
+Exit for
+ElseIf DataTable_Check_AllColumnsBlank_InCurrentRow(sSheetName, iColumnCount) Then
+                    iContinuous_Blank_Rows = iContinuous_Blank_Rows + 1
+If iContinuous_Blank_Rows > 5 Then
+Exit For
+end if
+Else
+                    iContinuous_Blank_Rows = 0
+End If
+'Loop to check if all the specified values (in specified columns) matches with that of the current row of the dataset.  If anyone of the column value does not match, move to the next row for comparing the specified data.
+For iX = 0 to Ubound(arr_ColumnNames_To_Search)    
+If (Instr(DataTable_GetCellValue(arr_ColumnNames_To_Search(iX), sSheetName), arr_ColumnValues_To_Search(iX))) > 0 Then
+                        bFlag_Searched = True
+Exit For
+Else                            
+                        bFlag_Searched = False                            
+End If
+Next    'For iX = 0 to Ubound(arr_ColumnNames_To_Search)
+If bFlag_Searched Then    'if the specified data under specified columns are searched, this flag will be True.
+                    iRowNumber_Searched = DataTable.GetSheet(sSheetName).GetCurrentRow
+Exit For
+End If
+Next
+    DataTable_GetRow_ForSpecifiedApp = iRowNumber_Searched    'Note that, if the specified set of data is not searched in the datatable sheet, zero will be returned by this function.
+If iRowNumber_Searched = 0 Then    'if the row is not searched, then set back the focus to the originally focussed row.
+            DataTable.GetSheet(sSheetName).SetCurrentRow iCurrent_ActiveRow
+End If
+Call Report_Error_In_Functions(Err, "DataTable_GetRow_ForSpecifiedSearch_InSheet")    'report to the test results if there are any runtime errors
+End Function
+
+'************************************************************************
+'Function to get the login input from global sheet
+Public Function GetCredentialFromGlobal(Byval sSheetName, Byval arr_ColumnNames_To_Search, Byval arr_ColumnValues_To_Search, Byval iSearchFrom_RowNumber, ByRef strServer, ByRef strUserName, ByRef strPassword, ByRef strClient)
+	Call DataTable_GetRow_ForSpecifiedApp(sSheetName, arr_ColumnNames_To_Search, arr_ColumnValues_To_Search, iSearchFrom_RowNumber)
+	 strServer = DataTable.Value("DT_SAP_SERVER", "Global")
+	 strUserName = DataTable.Value("DT_SAP_USER", "Global")
+	 strPassword = Datatable.Value("DT_SAP_PASSWORD", "Global")
+	 strClient = DataTable.Value("DT_SAP_CLIENT", "Global")
+End Function
+
+'************************************************************************
+''Function to calculate the week number based on the input date
+''Funciton name :- calculateWeekNumber
+''Parameteres :- date - Pass the date Ex: 30-11-2022 , priorWeekFlag - Pass the flag Ex: True or False
+''DatePart Function ----ww returns the weeek of the year --- firstdayofweek  - Sunday isthe first day of week by default. Set the argument value to 1 --- firstweekofyear - Start with the week in which January 1 occurs (default). - Start with the week that has at least four days in the new year. Set the argument value to 2
+Public Function CalculateWeekNumber(date, priorWeekFlag)
+	weekCalculate = DatePart("ww", date, "1", "2")
+	If priorWeekFlag = "True" Then
+		weekCalculate = weekCalculate - 1
+	End If
+	CalculateWeekNumber = weekCalculate
+End Function
+
+'************************************************************************
+''Function to find the length of the string and add or concatenate the character which want to append
+''Funciton name :- FindLengthAddChar
+''Parameteres :- MqVal - Active MQ value amount , SapVal - SAP value amount , char - character which want to append
+Public Function FindLengthAddChar(ByRef MqVal, ByRef SapVal, ByVal char)
+	Dim MqValUpdated
+	'SapVal = "181.513.705,1100000" 'SAP value amount
+	SapVal = Replace(SapVal,".","") 'Remove the dot - 181513705,1100000
+	SapVal = Replace(SapVal,",",".") 'Replace the comma with dot - 181513705.1100000
+	SapValSplit = Split(SapVal, ".") 'Split the value with dot
+	SapDecimalLen = Len(SapValSplit(1)) 'Identify the lenght after the decimal
+	
+	'MqVal = "181513705.11" 'ActiveMQ value amount
+	MqVal = Split(MqVal,".") 'Split the value with dot
+	MqDecimalLen = Len(MqVal(1)) 'Identify the length after the decimal
+	
+	Do While MqDecimalLen <> SapDecimalLen
+		MqVal(1) = MqVal(1) & char 'Add the char (0) till the MQ decimal length matches with SAP decimal lenght
+		MqDecimalLen = Len(MqVal(1))
+	Loop
+	MqValUpdated = MqVal(0) & "." & MqVal(1) 'Form the ActiveMQ value with the added char
+	MqVal = MqValUpdated
+End Function
+
+'************************************************************************
+'Function to decrypt the password provided in the login details sheet
+Public Function DecryptPwd(ByRef strPassword)
+	Dim strVal, objBrowser
+	Call LaunchAzurePortal("https://portal.azure.com")
+	Wait 5
+	set WshShell = CreateObject("WScript.Shell")
+	WshShell.SendKeys "{F5}"
+	Wait 3
+	Set objBrowser = Browser("name:=Sign in to Microsoft Azure.*").Page("title:=Sign in to Microsoft Azure.*")
+	If objBrowser.Exist(3) Then
+		If objBrowser.WebButton("innertext:=Use another account.*").Exist(3) Then
+        		objBrowser.WebButton("innertext:=Use another account.*").Click()
+        		objBrowser.Sync
+			Wait 2
+		End If
+		objBrowser.WebEdit("name:=loginfmt").Set "Test"
+        	objBrowser.WebButton("name:=Next.*").Click()
+        	objBrowser.Sync
+		Wait 2
+		WshShell.SendKeys "{F5}"
+		objBrowser.Sync
+		Wait 5
+        	objBrowser.WebEdit("name:=passwd").SetSecure strPassword
+         	strVal = objBrowser.WebEdit("name:=passwd").GetROProperty("value")
+        	strPassword = strVal
+        	Browser("name:=Sign in to Microsoft Azure.*").Close
+	End If   
+End Function
+'************************************************************************
+Public Function DataTable_GetCellValueForSpecifiedtRow(Byval sColumnName, byval sSheetName, byval  currentRowNo)
+	''Category:  General Functions
+''Purpose: 	Function to fetch the value from the specified column of the dataset (in current row) from the corresponding datasheet.
+	Dim strX
+	
+    On Error Resume Next
+	Reporter.Filter = rfDisableAll
+	err.clear
+	DataTable.GetSheet(sSheetName).SetCurrentRow currentRowNo
+	strX = Datatable.Value(sColumnName, sSheetName)
+	Reporter.Filter = rfEnableAll
+	If err.Number <> 0 Then
+			DataTable_GetCellValueForSpecifiedtRow = ""
+			'ReportLog micDone, "! ! ! ! ! ! ! ! Error while retrieving dataset value", err.description & vbcrlf & "Specified sheet is:  " & Ucase(sSheetName)
+	Else
+			If Return_String_Comparison(strX, "Date_GetDateValue_FirstDayOfNextMonth", true, true) Then
+					DataTable_GetCellValueForSpecifiedtRow = Date_GetDateValue_FirstDayOfNextMonth(date)
+			ElseIf Return_String_Comparison(strX, "Date_GetDateValue_LastDayOfMonth", true, true) Then
+					DataTable_GetCellValueForSpecifiedtRow = Date_GetDateValue_LastDayOfMonth(date)
+			ElseIf Return_String_Comparison(strX, "Date_GetDateValue_FirstDayOfMonth", true, true) Then
+					DataTable_GetCellValueForSpecifiedtRow =  Cdate("01-" & Month(date) & "-" & Year(date))
+			Else
+					strX = String_Remove_NewLines(strX)	'Removes newline characters.
+					DataTable_GetCellValueForSpecifiedtRow = GetAutogenerated_FieldValue(strX)
+			End If
+	End If
+	On Error Goto 0
+End  Function
+'************************************************************************
+Public Function DataTable_GetRowNumberForRowValue(Byval sSheetName, Byval sColumnName,Byval sRowValue)
+	Dim iTotalRowCount
+	iTotalRowCount = DataTable.GetSheet(sSheetName).GetRowCount
+	Dim iTempRow
+	Dim strX
+    On Error Resume Next
+	Reporter.Filter = rfDisableAll
+	err.clear
+	For iRow = 1 To iTotalRowCount
+		DataTable.SetCurrentRow(iRow)
+		If  Instr(Lcase(Cstr(Datatable.Value(sColumnName,sSheetName))),Lcase(sRowValue)) <> 0 Then
+				iTempRow = iRow
+			End If
+	Next
+	Reporter.Filter = rfEnableAll
+	If err.Number <> 0 Then
+			DataTable_GetRowNumberForRowValue = ""
+			'ReportLog micDone, "! ! ! ! ! ! ! ! Error while retrieving dataset value", err.description & vbcrlf & "Specified sheet is:  " & Ucase(sSheetName)
+	Else
+			If Return_String_Comparison(strX, "Date_GetDateValue_FirstDayOfNextMonth", true, true) Then
+					DataTable_GetRowNumberForRowValue = Date_GetDateValue_FirstDayOfNextMonth(date)
+			ElseIf Return_String_Comparison(strX, "Date_GetDateValue_LastDayOfMonth", true, true) Then
+					DataTable_GetRowNumberForRowValue = Date_GetDateValue_LastDayOfMonth(date)
+			ElseIf Return_String_Comparison(strX, "Date_GetDateValue_FirstDayOfMonth", true, true) Then
+					DataTable_GetRowNumberForRowValue =  Cdate("01-" & Month(date) & "-" & Year(date))
+			Else
+					iTempRow = String_Remove_NewLines(iTempRow)	'Removes newline characters.
+					DataTable_GetRowNumberForRowValue = GetAutogenerated_FieldValue(iTempRow)
+			End If
+	End If
+	On Error Goto 0
+End  Function
+'************************************************************************
+Public Function DataTable_GetRowNumberTillLastEmptyRowValue(Byval sSheetName, Byval sColumnName,Byval sRowValue,Byval sActualColumnValue)
+	Dim iTotalRowCount,sExpectedColumnValue
+	iTotalRowCount = DataTable.GetSheet(sSheetName).GetRowCount
+	DataTable.GetSheet(sSheetName).SetCurrentRow sRowValue
+	'sActualColumnValue = Datatable.Value(sColumnName,sSheetName)
+	For iRow = sRowValue+1 To iTotalRowCount
+		DataTable.SetCurrentRow(iRow)
+		sExpectedColumnValue = Datatable.Value(sColumnName,sSheetName)
+		If Cstr(Datatable.Value(sColumnName,sSheetName)) = sActualColumnValue  Then
+				DataTable_GetRowNumberTillLastEmptyRowValue = iRow-1
+				Exit For
+		End If
+	Next
+End  Function
+'""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
+Function GetPathValue(fullPath,FolderLength)
+    Dim arrPath
+    arrPath = Split(fullPath, "\")
+    Dim resultPath
+    resultPath = ""
+    
+    For i = 0 To UBound(arrPath) - FolderLength
+        resultPath = resultPath & arrPath(i) & "\"
+    Next
+    
+    GetPathValue = resultPath
+End Function
+'****************************************************************************************************************************
+Public Function afterTest(ByVal statusMessage)
+	Call sendUFTStatusToZephyr(gStatusCounter,statusMessage,filePath)
+End Function
+'***********************************************************************************************************************************
+Public Function setJiraValues(ByVal projectkey,ByVal testcasekey,ByVal testcyclekey)
+    projectId = projectkey
+    testCaseId = testcasekey
+    testCycleId = testcyclekey
+End Function
+'***************************************************************************************************************************
+Public Function sendUFTStatusToZephyr(ByVal statusCounter, ByVal statusMessage, ByVal filePath)
+    Dim projectKey, testCaseKey, testCycleKey, statusName, jsonRequest, url
+    jiraBaseURL = "https://api.zephyrscale.smartbear.com/v2"
+    
+    ' Determine test execution status
+    If statusCounter > 0 Then
+        statusName = "FAIL"
+    Else 
+        statusName = "PASS"
+    End If    
+
+    jsonRequest = CreateJsonRequest(projectId, testCaseId, testCycleId, statusName, statusMessage)
+    Print jsonRequest
+    url = jiraBaseURL & "/testexecutions"
+
+    ' Send test execution result
+    Set http = CreateObject("MSXML2.XMLHTTP")
+    http.Open "POST", url, False
+    http.setRequestHeader "Content-Type", "application/json"
+    http.setRequestHeader "Authorization", "Bearer " & access_token
+    http.send jsonRequest
+    status = http.status
+    response = http.responseText
+    Set http = Nothing
+    
+    ' Upload attachment
+'    If filePath <> "" Then
+'        Call UploadAttachment(testCaseId,filePath)
+'    End If
+End Function
+
+'***************************************************************************************************************************
+
+Function UploadAttachment(ByVal issueKey,ByVal filePath)
+    Dim boundary, body, http
+    boundary = "---------------------------" & Round(Rnd()*10000000)
+
+    Set http = CreateObject("MSXML2.XMLHTTP")
+    http.Open "POST", "https://jira-eu-aholddelhaize.atlassian.net/rest/zephyr/latest/testexecution/" & issueKey & "/attachments", False
+    http.setRequestHeader "Content-Type", "multipart/form-data; boundary=" & boundary
+    http.setRequestHeader "Authorization", "Bearer " & access_token
+
+    body = "--" & boundary & vbCrLf
+    body = body & "Content-Disposition: form-data; name=""file""; filename=""" & filePath & """" & vbCrLf
+    body = body & "Content-Type: application/octet-stream" & vbCrLf & vbCrLf
+    body = body & LoadFile(CStr(filePath)) & vbCrLf & "--" & boundary & "--"
+    http.send body
+
+    If http.Status = 200 Then
+        MsgBox "Attachment uploaded successfully!"
+    Else
+        MsgBox "Error: " & http.Status & " - " & http.responseText
+    End If
+
+    Set http = Nothing
+End Function
+
+'***************************************************************************************************************************
+
+Function LoadFile(ByVal filePath)
+    Dim objFSO, objFile
+    Set objFSO = CreateObject("Scripting.FileSystemObject")
+    Set objFile = objFSO.OpenTextFile(filePath, 1)
+    LoadFile = objFile.ReadAll()
+    objFile.Close()
+    Set objFile = Nothing
+    Set objFSO = Nothing
+End Function
+
+'***************************************************************************************************************************
+
+Function CreateJsonRequest(projectKey, testCaseKey, testCycleKey, statusName, statusMessage)
+    jsonRequest = Replace(jsonTemplate, "{projectKey}", projectKey)
+    jsonRequest = Replace(jsonRequest, "{testCaseKey}", testCaseKey)
+    jsonRequest = Replace(jsonRequest, "{testCycleKey}", testCycleKey)
+    jsonRequest = Replace(jsonRequest, "{statusName}", statusName)
+    jsonRequest = Replace(jsonRequest, "{comments}", statusMessage)
+    CreateJsonRequest = jsonRequest
+End Function
+
+' Function to clear Chrome cache using PowerShell
+Function ClearChromeCache()
+    Dim objShell
+    Set objShell = CreateObject("WScript.Shell") 
+    ' Use PowerShell to clear Chrome cache folder
+    objShell.Run "powershell.exe -Command ""Remove-Item -Recurse -Force $env:LOCALAPPDATA\Google\Chrome\User Data\Default\Cache""", 1, True
+    Set objShell = Nothing
+End Function
+
+Public Function UploadFile(ByVal filePath)
+	   Window("Google Chrome").Dialog("Open").WinButton("&Open").Click
+          Window("Google Chrome").Dialog("Open").WinEdit("File name:").Set filePath
+          Window("Google Chrome").Dialog("Open").WinButton("&Open").Click
+End Function
+
+'************************************************************************************************************************************
+Public Function GetLoginDetails(ByVal dataRowNo,ByRef appUrl,ByRef strUserName,ByRef strPassword,ByRef strClient)
+
+Dim appName, region, envName, role, rowCount, i
+DataTable.GetSheet("Main_Sheet").SetCurrentRow(dataRowNo)
+appName = DataTable_GetCellValue("APP_NAME", "Main_Sheet")
+region = DataTable_GetCellValue("REGION", "Main_Sheet")
+role = DataTable_GetCellValue("ROLE", "Main_Sheet")
+'If appName = "SAP EC" Then
+	rowCount = DataTable_get_ActualTotalRows("Login_Details_Global")
+	For i = 1 To rowCount
+		DataTable.GetSheet("Login_Details_Global").SetCurrentRow(i)
+		If DataTable_GetCellValue("DT_ENV", "Login_Details_Global") = Environment.Value("EnvName") Then
+			If DataTable_GetCellValue("DT_APP_NAME", "Login_Details_Global") = appName  Then
+				If DataTable_GetCellValue("DT_REGION", "Login_Details_Global") = region  Then
+					appUrl = DataTable_GetCellValue("DT_URL", "Login_Details_Global")
+					browserName = DataTable_GetCellValue("BROWSER", "Login_Details_Global")
+					Exit For
+				End  If
+			End If
+		End If	
+	Next
+'End If
+rowCount = DataTable_get_ActualTotalRows("User_Credentials")
+For i = 1 To rowCount
+	DataTable.GetSheet("User_Credentials").SetCurrentRow(i)
+	If DataTable_GetCellValue("DT_ENV", "User_Credentials") = Environment.Value("EnvName") Then
+		If DataTable_GetCellValue("DT_APP_NAME", "User_Credentials") = appName  Then
+			If DataTable_GetCellValue("DT_REGION", "User_Credentials") = region  Then
+				If DataTable_GetCellValue("DT_ROLE", "User_Credentials") = role  Then
+					strUserName = DataTable_GetCellValue("DT_USERNAME", "User_Credentials")
+					strPassword = DataTable_GetCellValue("DT_PASSWORD", "User_Credentials")
+					If appName = "SAP ECP" Then
+						strClient = DataTable_GetCellValue("DT_CLIENT", "User_Credentials")
+					End If
+					Exit For
+				End  If
+			End  If
+		End If
+	End If	
+Next
+	
+End Function
+'*********************************************************************************************************************************************************
+Public Function GetProxyName(region,proxyRole)
+
+Dim i,rowCount,proxyName
+
+rowCount = DataTable_get_ActualTotalRows("Proxy_User_Details")
+For i = 1 To rowCount
+	DataTable.GetSheet("Proxy_User_Details").SetCurrentRow(i)
+	If DataTable_GetCellValue("DT_ENV", "Proxy_User_Details") = Environment.Value("EnvName") Then
+		If DataTable_GetCellValue("DT_REGION", "Proxy_User_Details") = region  Then
+				If DataTable_GetCellValue("DT_PROXY_ROLE", "Proxy_User_Details") = proxyRole  Then
+					If DataTable_GetCellValue("STATUS", "Proxy_User_Details") <> "Not Working" Then
+						proxyName = DataTable_GetCellValue("PROXY_USERNAME", "Proxy_User_Details")
+						Exit For
+					End  If
+				End  If
+		End If
+	End If	
+Next
+
+GetProxyName=proxyName
+End  Function
+'*********************************************************************************************************************************************************
+Function GetTestDataPathValue(fullPath,FolderLength)
+    Dim arrPath
+    arrPath = Split(fullPath, "\")
+    Dim resultPath
+    resultPath = ""
+    
+    For i = 0 To UBound(arrPath) - FolderLength
+        resultPath = resultPath & arrPath(i) & "\"
+    Next
+    resultPath = resultPath & "TestData\" & arrPath(UBound(arrPath)-1) & "\"
+    GetTestDataPathValue = resultPath
+End Function
+'*********************************************************************************************************************************************************
+Function GenerateContingentWorkerUsername(ByVal digValue)
+Dim prefix, randomSuffix
+    prefix = "REFG_7002"
+' Generate a 4‑digit random number
+    randomSuffix = Right("0000" & Int((9999 - 1000 + 1) * Rnd + 1000), digValue)
+    GenerateContingentWorkerUsername = prefix & randomSuffix
+End Function
+'**************************************

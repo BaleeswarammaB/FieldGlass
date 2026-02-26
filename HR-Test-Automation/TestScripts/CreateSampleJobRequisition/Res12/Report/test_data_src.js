@@ -1,0 +1,1 @@
+﻿var __testDataSource={items:[{dataFilePath:'Default.xlsx',dataFileFormat:'excel',dataFileFolder:'C:\\Users\\pnl1jd0w\\Desktop\\HR-Test-Automation\\TestScripts\\RnO\\CreateSampleJobRequisition\\Res12',namePairs:[]}]};

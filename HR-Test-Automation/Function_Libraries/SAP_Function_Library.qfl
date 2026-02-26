@@ -1,0 +1,1368 @@
+﻿Option Explicit
+Public g_RowNumber_SAPGrid, g_ColumnNumber_SAPGrid
+Public Const gConst_WEB_SYNC_WAIT_SEC = 120
+Dim m_objSAPWindow, m_sLogicalName_Window,sStepNames
+'************************************************************************************************************************************************************************************************************************************
+' Function Log_On
+' --------------------
+' Logs on the specified user
+'Parameter:
+'   User account name and pwd
+Public Sub SAP_Log_On(ByVal sServerDescription, ByVal sClient, ByVal sUser, ByVal sPassword, ByVal sLanguage)
+    Dim iK
+    iK = 0
+    On Error Resume Next
+    
+    ' First log off any existing sessions
+    Call SAP_Log_Off()
+    Err.Clear
+    
+    ReportLog "INFO", "Log-In.", "Logging-In to SAP with following details:" & vbCrLf & _
+        "User = " & sUser & vbCrLf & "System = " & sServerDescription & vbCrLf & "Client = " & sClient
+    
+    ' === Ensure SAP Logon is launched ===
+    SystemUtil.Run "saplogon.exe", "", "", ""
+    Wait 3   ' give SAP Logon time to start
+    
+    ' Attempt AutoLogon
+    Sapguiutil.AutoLogon sServerDescription, sClient, sUser, sPassword, sLanguage
+    
+    Do Until Err.Number <> -2147220990
+        Sapguiutil.CloseConnections
+        Wait 2
+        Err.Clear
+        Sapguiutil.AutoLogon sServerDescription, sClient, sUser, sPassword, sLanguage
+        iK = iK + 1
+        If iK > 10 Then
+            Exit Do
+        End If
+    Loop
+    
+    ' Maximize the first SAP window if session exists
+    If SAPGuiSession("SAPSession").Exist(1) Then
+        SAPGuiSession("SAPSession").SAPGuiWindow("AnyWindow").Maximize
+    End If
+End Sub
+
+'************************************************************************************************************************************************************************************************************************************
+Private Function SAP_CloseSessions()
+	Dim Closed
+	On Error Resume Next
+	Reporter.Filter = rfDisableAll
+	Do
+		 Closed = False
+		 Wait 1
+		 If SAPGuiSession("type:=GuiSession","index:=0").Exist(2) Then
+			SAPGuiSession("type:=GuiSession","index:=0").Close
+			Wait 2
+			Closed = True
+		 End If
+	Loop Until Closed = False
+	SAPGuiUtil.CloseConnections
+	Reporter.Filter = rfEnableAll
+	'SystemUtil.CloseProcessByName "saplogon.exe"
+End Function
+
+'*****************************************************************************************************************************
+Public Sub Goto_SAP_Transaction(Byval sTransaction)
+''Author: 
+''Last Updated: 
+''Category:  SAP related Functions
+''Purpose:  To goto a particular transaction in SAP.
+''Return Value:  Nil
+''Arguments:  sTransaction --> Specify only the transaction code
+''Example Usage: 
+''Goto_SAP_Transaction("FB03")
+	On Error Resume Next
+       Dim objPopupWindow,objNormalWindow,objPress,objWshshell
+	If sTransaction = "" Then
+		reportLog micFail, "No Transaction Code specified.", "No Transaction code is specified."
+	Else
+		reportLog "INFO", "Go To Transaction.", sTransaction&"."
+		Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+		SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").Activate
+		Wait 1
+		SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiOKCode("guicomponenttype:=35","Type:=GuiOkCodeField", "index:=0").SetFocus
+		Wait 1
+		SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiOKCode("guicomponenttype:=35","Type:=GuiOkCodeField", "index:=0").Set "/n" & sTransaction
+		Wait 1
+		SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*").SendKey ENTER
+		Reporter.Filter = rfEnableAll
+	End If
+End Sub
+ 
+ '**********************************************************************************
+ Public Function SendKey(strInputKey)
+ 	Set objWshshell = Wscript.CreateObject("Wscript.Shell")
+              objWshshell.SendKeys strInputKey
+End Function
+
+'***********************************************************************************
+'Name of the Function   :  ClickButtonIfExist
+'Description		     : Checks for the existence and Clicks on buttons like "save","execute","copy","post goods issue","post goods receipt","complete data".
+'Input Parameters	     :  tooltipOrButtonName
+'Output Parameters        :Null
+'***********************************************************************************
+Public Function ClickButtonIfExist(tooltipOrButtonName,buttonIndex,blnIsPopUpWindow)
+	Dim objButton,objWindow
+	If tooltipOrButtonName <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+			'objWindow.Activate
+		End If
+		If objWindow.Exist Then
+			Set objButton = objWindow.SAPGuiButton("tooltip:="&tooltipOrButtonName,"index:="&buttonIndex)
+			If objButton.Exist Then
+				objButton.Highlight
+				objButton.Click
+				reportLog micPass, "Click the Button '"&tooltipOrButtonName&"'." , "Button clicked successfully."
+			Else
+				reportLog micFail, "Click the Button '"&tooltipOrButtonName&"'.", "The Button is not specified."
+				'reportLog micFail, "Click the Button '"&textBoxAttachedText&"'.", "No Button is specified."
+			End If
+		Else
+			reportLog micFail, "Click the Button '"&tooltipOrButtonName&"'.", "No SapGuiWindow is existed."
+			'reportLog micFail, "Click the Button '"&textBoxAttachedText&"'.", "No SapGuiWindow is existed."
+		End If
+	Else
+		reportLog micWarning, "The Function Parameter not passed properly."  , "Check ClickButton Function Parameter."
+	End If
+	Set objButton = Nothing
+	Set objWindow = Nothing
+End Function
+
+'************************************************************************************
+'Name of the Function         :  SetTextbox
+'Description                         : Setting a value into a Textbox in SAP main window or in popup
+'                                                          
+'Input Parameters             :  attachedText,textboxName,textboxIndex,textboxValue,blnIsItPopup
+'Output Parameters        : Null
+'Updates Done : Updated the CaptureScreenshot function call as part of changes for the Training Doc creation.
+'************************************************************************************
+Public Function SetTextbox(textBoxAttachedText,textboxIndex,textboxValue,blnIsPopUpWindow)
+	Dim objTextbox,objWindow
+	If textboxValue <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objTextbox = objWindow.SAPGuiEdit("attachedtext:="&textBoxAttachedText,"index:="&textboxIndex)
+			If objTextbox.Exist Then
+				objTextbox.set textboxValue
+				reportLog micPass, "Set the Textfield '"&textBoxAttachedText&"'.", "Textfield set with '"&textboxValue&"' successfully."
+			Else
+				reportLog micFail, "Set the Textfield '"&textBoxAttachedText&"'.", "The Textbox is not specified."
+			End If
+		Else
+			reportLog micFail, "Set the Textfield '"&textBoxAttachedText&"'.", "No SapGuiWindow is existed."
+		End If
+	Else
+		reportLog micWarning, "Set the Textfield '"&textBoxAttachedText&"'.", "Textfield parameter not passed properly."
+	End If
+	Set objTextbox = Nothing
+	Set objWindow = Nothing
+End Function
+
+'************************************************************************************
+'Name of the Function         :  SetTextboxValue - Entering blank value is not handled in above SetTextbox function
+'Description                         : Setting a blank value into a Textbox in SAP main window or in popup
+'                                                          
+'Input Parameters             :  attachedText,textboxName,textboxIndex,textboxValue,blnIsItPopup
+'Output Parameters        : Null
+'Updates Done : Updated the CaptureScreenshot function call as part of changes for the Training Doc creation.
+'************************************************************************************
+Public Function SetTextboxBlankValue(textBoxAttachedText,textboxIndex,textboxValue,blnIsPopUpWindow)
+	Dim objTextbox,objWindow
+	If textboxValue = "" Then
+	    If blnIsPopUpWindow Then
+	        Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")	
+	    Else
+	        Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")		        
+	    End If
+	         If objWindow.Exist Then     
+		         Set objTextbox = objWindow.SAPGuiEdit("attachedtext:="&textBoxAttachedText,"index:="&textboxIndex)
+		         If objTextbox.Exist Then
+		             objTextbox.set textboxValue
+		             reportLog micPass, "Set the Textfield '"&textBoxAttachedText&"'.", "Textfield set with '"&textboxValue&"' successfully."
+		         Else
+			         reportLog micFail, "Set the Textfield '"&textBoxAttachedText&"'.", "The Textbox is not specified."
+		         End If
+	         Else
+		         reportLog micFail, "Set the Textfield '"&textBoxAttachedText&"'.", "No SapGuiWindow is existed."
+	     End If        
+	 Else 
+	          reportLog micWarning, "Set the Textfield '"&textBoxAttachedText&"'.", "Textfield parameter not passed properly."
+	 End If 
+	         Set objTextbox = Nothing
+	         Set objWindow = Nothing
+End Function
+
+'******************************************************************************************************
+'Name of the Function   : ActivateItemGuiTree
+'Description             : Activates Item in Gui Tree
+'Input Parameters         :  treeIndex - Index of the tree in which the item is present
+'                                             itemPath - Path to the item which is to be activated
+'                                            itemText - Text of the SAP item which is to be activated
+'Output Parameters        : 
+'******************************************************************************************************
+Public Function ActivateItemGuiTree(iTreeComponentType,treeIndex,itemPath,itemText)
+	Dim objTree,ObjectTree,ObjKeyValues,iNodeCount,objGridGui,strRowValue1,iDocNo,objWindow
+	If itemPath <> "" Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		If objWindow.Exist Then
+			Set objTree = objWindow.SAPGuiTree("guicomponenttype:="&iTreeComponentType,"name:=shel.*","index:="&treeIndex)
+			If objTree.Exist Then
+				Set ObjectTree = objTree.Object
+				Set ObjKeyValues = ObjectTree.GetAllNodeKeys		
+				iNodeCount = ObjKeyValues.Count
+				objTree.ActivateItem itemPath,itemText
+				reportLog micPass, "ActivateItem '"&itemText&"' in SapGuiTree.", "The Item '"&itemText&"' activated successfully."
+			Else
+				reportLog micFail,"ActivateItem '"&itemText&"' in SapGuiTree.", "The Item '"&itemText&" is not specified."
+			End If
+		Else
+			reportLog micFail,"ActivateItem '"&itemText&"' in SapGuiTree.", "No SapGuiWindow is existed."
+		End If
+	Else
+	reportLog micWarning, "ActivateItem '"&itemText&"' in SapGuiTree .", "ActiveItem parameter for SapGuiTree not passed properly."
+	End If
+	Set objWindow = Nothing
+	Set  objTree = Nothing
+End Function
+
+'*****************************************************************************************************************
+'Name of the Function   : VerifyColumnGuiGrid
+'Description                    : Verify if a column exists in GuiGrid
+'Input Parameters         :  ColumnName
+'                                            gridIndex    
+'                                            gridName
+'Creation Date : 
+'***********************************************************************************
+Public Function VerifyColumnGuiGrid(strColumnName,colValueExpected,colValueName,iGuiComponent,indexGuiGrid,blnIsPopUpWindow)
+      Dim objGridGui,Iterator,gridRowCount,sValidationFlag,colValueTotal,colValue,objWindow,colValueActual,varDate
+      VerifyColumnGuiGrid = False 
+      If strColumnName <> "" Then
+	      If blnIsPopUpWindow Then
+		      Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	      Else
+		      Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	      End If
+	      If objWindow.Exist Then
+		      Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+		      If objGridGui.Exist Then
+			      gridRowCount = objGridGui.RowCount
+			      For Iterator = 1 To gridRowCount
+				      colValueTotal = objGridGui.GetCellData(Iterator,strColumnName)
+				      If Instr(1,strColumnName,"Total Amount",vbTextCompare)>=1 Then
+					      colValueTotal = Replace(objGridGui.GetCellData(Iterator,strColumnName),",","")
+				      End If
+				      If Instr(1,strColumnName,"Text",vbTextCompare)>=1 Then
+					      colValue = Split(objGridGui.GetCellData(Iterator,strColumnName),",")
+					      colValueTotal = Replace(Trim(colValue(0))," ","")
+				      End If
+				      If colValueName <> "" Then
+					      If Instr(1,UCASE(colValueTotal),colValueName,vbTextCompare)>=1 Then
+						      colValue = Split(colValueTotal,"-")
+						      If Instr(1,Trim(colValue(0)),"Creation Date",vbTextCompare)>=1 Then
+							      varDate = Split(Trim(colValue(1)),".")
+							      colValueActual = varDate(1)&"/"&varDate(0)&"/"&varDate(2)
+						      ElseIf Instr(1,Trim(colValue(0)),"Posting Date",vbTextCompare)>=1 Then
+							      varDate = Split(Trim(colValue(1)),".")
+							      colValueActual = varDate(1)&"/"&varDate(0)&"/"&varDate(2)
+						      Else
+							      colValueActual = Trim(colValue(1))
+						      End If
+						      If Instr(1,UCASE(colValueActual),colValueExpected,vbTextCompare)>=1 Then
+							      reportLog micPass, "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueActual&"' with expected result '"&colValueExpected&"'.", "Validaton of GuiGridColumn successful."
+							      'reportLog micPass, "Validation of GuiGridcolumn : '"&strColumnName&"' : '"&colValueName&"' value as '"&colValueActual&"'with expected result '"&colValueExpected&"'.", "Validaton of GuiGridcolumn successful."
+							      Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+							      Exit for
+						      Else
+							      reportLog micFail, "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueActual&"' with expected result '"&colValueExpected&"'.", "The GuiGridColumn value is not matched with expected value."
+							      'reportLog micFail, "Validation of GuiGridcolumn : '"&strColumnName&"' : '"&colValueName&"' value as '"&colValueActual&"' with expected result '"&colValueExpected&"'.", "The GuiGridcolumn value is not matched with expected value."
+							      Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+							      Exit for
+						      End If
+					      End If
+				      Else
+					      If Instr(1,UCASE(colValueTotal),colValueExpected,vbTextCompare)>=1 Then
+						      reportLog micPass,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "Validaton of GuiGridColumn successfully."
+						      'reportLog micPass,  "Validation of GuiGridcolumn : '"&strColumnName&"' : '"&colValueName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "Validaton of GuiGridcolumn successfully."
+						      Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+					      Exit for
+					      Else
+						      reportLog micFail,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The GuiGridColumn value is not matched with expected value."
+						      'reportLog micFail,  "Validation of GuiGridcolumn : '"&strColumnName&"' : '"&colValueName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The GuiGridcolumn value is not matched with expected value."
+						      Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+					      Exit for
+					      End If
+				      End If
+			      Next
+		      Else
+			      reportLog micFail,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The GuiGridColumn is not specified."
+			      'reportLog micFail,  "Validation of GuiGridcolumn : '"&strColumnName&"' : '"&colValueName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The Guidrid is not present in Screen."
+			      Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+		      End If
+	      Else
+		      reportLog micFail,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "No SAPGuiWindow is existed."
+	      End If
+      Else
+	      reportLog micFail, "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The actual value is not passed properly."
+	      'reportLog micFail, "Validation of GuiGridcolumn : '"&strColumnName&"' : '"&colValueName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The actual value is not passed properly."
+	      Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+      End If
+      Set objGridGui = Nothing
+      Set objWindow = Nothing
+  End Function
+
+'*******************************************************************************************************************
+'Function ValidateTextBoxValue(strGuiWindow,gridValRef,strColName) - Not using, created new funciton ValidateSAPTextBoxValue
+'*******************************************************************************************************************
+Public Function ValidateTextBoxValue(textboxAttachedText,textBoxName,textboxIndex,textboxValue,blnIsPopUpWindow)
+	Dim objTextbox,strTextBoxActual,objWindow,strTextBoxActual_Value
+	If textboxAttachedText <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objTextbox = objWindow.SAPGuiEdit("attachedtext:="&textboxAttachedText,"name:="&textBoxName,"index:="&textboxIndex)
+			If objTextbox.Exist Then
+				strTextBoxActual = objTextbox.GetROProperty("value")
+				strTextBoxActual_Value = Replace(strTextBoxActual," ","")
+				If strTextBoxActual_Value <> "" Then
+					If Instr(1,textboxValue,Trim(strTextBoxActual_Value))>=1 Then
+						reportLog micPass, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "Validaton of SapGuiTextBox successful."
+						Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+					Else
+						reportLog micFail, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "The actual value of SapGuiTextBox is not matched with expected value."
+						Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+					End If
+				Else
+				If strTextBoxActual_Value = textboxValue Then
+					reportLog micPass, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "Validaton of SapGuiTextBox successful."
+					Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+				Else
+					reportLog micFail, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "The actual value of SapGuiTextBox is not matched with expected value."
+					Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+				End If
+				End If
+			Else
+			reportLog micFail, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "No Textbox is specified."
+			End If
+		Else
+			reportLog micFail, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "No Textbox is specified."
+			Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+		End If
+	Else
+	reportLog micWarning,"Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "Textfield parameter not passed properly."
+	Call Capture_Screenshot(Nothing,"Warning", sPath_Screenshot)
+	End If
+	Set objTextbox = Nothing
+	Set objWindow = Nothing
+End Function
+
+'******************************************************************************************
+'Function ClickCellGuiGrid(gridValRef,strColName)
+'***********************************************************************************
+Public Function ClickCellGuiGrid(iGuiComponent,indexGuiGrid,gridValRef,strColName,blnIsPopUpWindow)
+	Dim objGridGui,Iterator,gridRowCount,sValidationFlag,objWindow
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+		If objGridGui.Exist Then
+			'strRowNo = objGridGui.FindRowByCellContent(strColName,gridValRef)
+			strRowNo = objGridGui.FindRowByCellContent(strColName,gridValRef)
+			objGridGui.SelectCell strRowNo,strColName
+			objGridGui.ActivateCell strRowNo,strColName
+			reportLog micPass, "Click GuiGridColumn : '"&strColName&"'.", "Successfully clicked the GuiGridColumn."
+		Else
+			reportLog micFail, "Click GuiGridColumn : '"&strColName&"'.", "The GuiGrid is not specified."
+		End If
+	Else
+		reportLog micFail, "Click GuiGridColumn : '"&strColName&"'.", "No SapGuiWindow is existed."
+	End If
+	Set objGridGui = Nothing
+	Set objWindow = Nothing
+End Function
+
+'******************************************************************************************
+'Name of the Function         :  SetComboBox
+'Description                         : Setting a value into a ComboBox in SAP main window or in popup
+'                                                          
+'Input Parameters             :  guiWindowName,comboboxAttachedText,conboboxIndex,comboboxValue
+'Output Parameters        : Null
+'Updates Done : Updated the CaptureScreenshot function call as part of changes for the Training Doc creation.
+'************************************************************************************
+Public Function SetComboBox(comboboxAttachedText,conboboxIndex,comboboxValue,blnIsPopUpWindow)
+	Dim objComboBox,objWindow
+	If comboboxValue <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objComboBox = objWindow.SAPGuiComboBox("name:="&comboboxAttachedText,"index:="&conboboxIndex)
+			objComboBox.select comboboxValue
+			reportLog micPass, "Select the ComboBox '"&comboboxValue&"'.", "ComboBox select with '"&comboboxValue&"' successfully."
+		Else
+			reportLog micFail, "Select the ComboBox '"&comboboxValue&"'.", "No SapGuiWindow is existed."
+		End If
+	Else
+		reportLog micWarning, "Select the ComboBox '"&comboboxValue&"'.", "ComboBox parameter not passed properly."
+	End If
+	Set objComboBox = Nothing
+	Set objWindow = Nothing
+End Function
+
+'******************************************************************************************************
+'Function VerifySAPGuiLabelContent(strGuiWindow,guiLabelContent,ilableIndex,strLabelName)
+'***********************************************************************************
+
+Public Function VerifySAPGuiLabelContent(guiLabelContent, ilableIndex, strLabelName, blnIsPopUpWindow)
+    Dim objWindow, objLabel, existsFlag
+    existsFlag = False
+
+    If guiLabelContent <> "" Then
+    
+        If blnIsPopUpWindow Then
+            Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+        Else
+            Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+        End If
+
+        If objWindow.Exist(5) Then
+            Set objLabel = objWindow.SAPGuiLabel("content:=" & guiLabelContent, "index:=" & ilableIndex)
+            If objLabel.Exist(2) Then
+                existsFlag = True
+                objLabel.Highlight
+                reportLog micPass, "Validate the SapGuiLabel : '" & strLabelName & "' with value : '" & guiLabelContent, "Validation of SapGuiLabel successful."
+            Else
+                reportLog micPass, "Validate the SapGuiLabel : '" & strLabelName & "' with value : '" & guiLabelContent, "The actual value of SapGuiLabel is not matched with expected value."
+            End If
+        Else
+            reportLog micFail, "Validate the SapGuiLabel : '" & strLabelName & "' with value : '" & guiLabelContent, "No SapGuiWindow is existed."
+        End If
+    Else
+        reportLog micWarning, "Validate the SapGuiLabel '" & strLabelName & "'.", "Textfield parameter not passed properly."
+    End If
+    
+    Set objLabel = Nothing
+    Set objWindow = Nothing
+    VerifySAPGuiLabelContent = existsFlag
+End Function
+'******************************************************************************************
+'Name of the Function         :  SelectSapGuiTabStrip
+'Description                         : Setting a value into a ComboBox in SAP main window or in popup
+'                                                          
+'Input Parameters             :  guiWindowName,comboboxAttachedText,conboboxIndex,comboboxValue
+'Output Parameters        : Null
+'Updates Done : Updated the CaptureScreenshot function call as part of changes for the Training Doc creation.
+'************************************************************************************
+Public Function SelectSapGuiTabStrip(guiTabStripName,tabStripIndex,guiTabStripItem,blnIsPopUpWindow)
+	Dim objTabStrip,objWindow
+	If guiTabStripItem <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objTabStrip = objWindow.SAPGuiTabStrip("name:="&guiTabStripName,"index:="&tabStripIndex)
+			If objTabStrip.Exist Then
+				objTabStrip.select guiTabStripItem
+				reportLog micPass, "Select the TabStripItem '"&guiTabStripItem&"'.", "TabStripItem selected with '"&guiTabStripItem&"' successfully."
+			Else
+				reportLog micFail,"Select the TabStripItem '"&guiTabStripItem&"'.", "The TabStripItem is not specified."
+			End If
+		Else
+			reportLog micFail, "Select the TabStripItem '"&guiTabStripItem&"'.", "No SapGuiWindow is existed."
+		End If
+	Else
+	reportLog micWarning, "Select the TabStripItem '"&guiTabStripItem&"'.", "TabStripItem parameter not passed properly."
+	End If
+	Set objWindow = Nothing
+	Set objTabStrip = Nothing
+End function
+
+'******************************************************************************************************
+Public Function GetCellDataSapGuiGrid(iGuiComponent,indexGuiGrid,strColumnName,iRow,iColName)
+	Dim objGridGui,objWindow,strRowValue,iDocNo,strRowValue1
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+		If objGridGui.Exist Then
+			strRowValue = objGridGui.GetCellData(iRow,iColName)
+			If Instr(strColumnNamei,"Message text") > 0 Then
+				DocNo = Split(strRowValue,"-")
+				strRowValue1 = Trim(iDocNo(1))
+				strRowValue = strRowValue1
+				'Call DataTable_AssignValue(gDatasetFileName, "Main_Sheet" , 0,strColumnName, strRowValue)
+			Else
+				'Call DataTable_AssignValue(gDatasetFileName, "Main_Sheet" , 0,strColumnName, strRowValue)
+			End If
+			reportLog micPass, "Get the GuiGridCellData and set in column '"&strColumnName&"'.", "The CellData updated with '"&strRowValue&"' successfully."
+		Else
+			reportLog micFail,"Get the GuiGridCellData and set in column '"&strColumnName&"'.", "The GuiGrid is not specified."
+		End If
+	Else
+		reportLog micFail, "Get the GuiGridCellData and set in column '"&strColumnName&"'.", "No SapGuiWindow is existed."
+	End If
+	Set objWindow = Nothing
+	Set objGridGui = Nothing
+End Function
+
+'******************************************************************************************
+Public Function GetSAPGuiEditText(textboxAttachedText,textboxIndex,strColumnName,blnIsPopUpWindow)
+	Dim objTextbox,strTextBoxActual,objWindow
+	If textboxAttachedText <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objTextbox = objWindow.SAPGuiEdit("attachedtext:="&textboxAttachedText,"index:="&textboxIndex)
+			If objTextbox.Exist Then
+				strTextBoxActual = objTextbox.GetROProperty("value")
+				reportLog micPass, "Get the SapGuiTextBox : and set in column '"&strColumnName&"'.", "The CellData '"&strTextBoxActual&"' updated successfully."
+			Else
+				reportLog micFail, "Get the SapGuiTextBox : and set in column '"&strColumnName&"'.", "The SapGuiTextBox is not specified."
+			End If
+		Else
+			reportLog micFail, "Get the SapGuiTextBox : and set in column '"&strColumnName&"'.", "No SapGuiWindow is existed."
+		End If
+	Else
+		reportLog micWarning,"Get the SapGuiTextBox : and set in column '"&strColumnName&"'.", "The column name parameter not passed properly."
+	End If
+	Set objTextbox = Nothing
+	Set objWindow = Nothing
+	GetSAPGuiEditText = strTextBoxActual
+End Function
+
+'**********************************************************************************
+'Function VerifyStatusBarMSG(strStatusBarName,statusBarIndex,statusBarValue,blnIsPopUpWindow)
+Public Function VerifyStatusBarMSG(strStatusBarName,statusBarIndex,statusBarValue,blnIsPopUpWindow)
+	Dim objstatusBar,strStatusBarActual,objWindow
+	If strStatusBarName <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objstatusBar = objWindow.SAPGuiStatusBar("name:="&strStatusBarName,"index:="&statusBarIndex)
+			If objstatusBar.Exist Then
+				strStatusBarActual = objstatusBar.GetROProperty("text")
+				If strStatusBarActual <> "" Then
+					If Instr(1,statusBarValue,Trim(strTextBoxActual))>=1 Then
+						reportLog micPass, "Validate the SapGuiStatusBar : '"&strStatusBarName&"' as value : '"&strStatusBarActual&"' with expected result '"&statusBarValue&"'.", "Validaton of SapGuiStatusBar successful."
+						Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+					Else
+						reportLog micFail, "Validate the SapGuiStatusBar : '"&strStatusBarName&"' as value : '"&strStatusBarActual&"' with expected result '"&statusBarValue&"'.", "The actual value of SapPGuiStatusBar is not matched with expected value."
+						Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+					End If
+				End If
+			Else
+				reportLog micFail, "Validate the SapGuiStatusBar : '"&strStatusBarName&"' as value : '"&strStatusBarActual&"' with expected result '"&statusBarValue&"'.", "The SapGuiStatusBar is not specified."
+				Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+			End If
+		Else
+			reportLog micFail, "Validate the SapGuiStatusBar : '"&strStatusBarName&"' as value : '"&strStatusBarActual&"' with expected result '"&statusBarValue&"'.", "No SapGuiWindow is existed."
+		End If
+	Else
+	reportLog micWarning,"Validate the SapGuiStatusBar : '"&strStatusBarName&"' as value : '"&strStatusBarActual&"' with expected result '"&statusBarValue&"'.", "Textfield parameter not passed properly."
+	Call Capture_Screenshot(Nothing,"Warning", sPath_Screenshot)
+	End If
+	Set objstatusBar = Nothing
+	Set objWindow = Nothing
+End Function
+
+'******************************************************************************************
+'Function GetStatusBarMSG(strStatusBarName,statusBarIndex,statusBarcoloumn,blnIsPopUpWindow)
+Public Function GetStatusBarMSG(strStatusBarName,statusBarIndex,statusBarcoloumn,blnIsPopUpWindow)
+	Dim objstatusBar,strStatusBarActual,objWindow
+	If strStatusBarName <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objstatusBar = objWindow.SAPGuiStatusBar("name:="&strStatusBarName,"index:="&statusBarIndex)
+			If objstatusBar.Exist Then
+				strStatusBarActual = objstatusBar.GetROProperty("text")
+				Call DataTable_AssignValue(gDatasetFileName, "Main_Sheet" , 0,statusBarcoloumn, strStatusBarActual)
+				reportLog micPass, "Get the SapGuiStatusBar :  '"&strStatusBarName&"'with value : '"&strStatusBarActual&"' and stored in '"&statusBarValue&"'.", "The CellData updated successfully."
+			Else
+				reportLog micFail, "Get the SapGuiStatusBar : '"&strStatusBarName&"' with value : '"&strStatusBarActual&"' and stored in '"&statusBarValue&"'.", "The SapGuiStatusBar is not specified."
+			End If
+		Else
+			reportLog micFail, "Get the SapGuiStatusBar : '"&strStatusBarName&"' with value : '"&strStatusBarActual&"' and stored in '"&statusBarValue&"'.", "No SapGuiWindow is existed."
+		End If
+	Else
+		reportLog micWarning,"Get the SapGuiStatusBar : '"&strStatusBarName&"' with value : '"&strStatusBarActual&"' and stored in '"&statusBarValue&"'.", "Textfield parameter not passed properly."
+	End If
+	Set objstatusBar = Nothing
+	Set objWindow = Nothing
+End Function
+
+'******************************************************************************************
+'Function GetStatusBarMSGFromDataTable(strStatusBarName,statusBarIndex,statusBarcoloumn,m_sDataTable_OutputSheet,blnIsPopUpWindow)
+Public Function GetStatusBarMSGFromDataTable(strStatusBarName,statusBarIndex,statusBarcoloumn,m_sDataTable_OutputSheet,blnIsPopUpWindow)
+	Dim objstatusBar,strStatusBarActual,objWindow,recCount,checkNull
+	If strStatusBarName <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objstatusBar = objWindow.SAPGuiStatusBar("name:="&strStatusBarName,"index:="&statusBarIndex)
+			If objstatusBar.Exist Then
+				strStatusBarActual = objstatusBar.GetROProperty("text")
+				If InStr (strStatusBarActual, "Rows displayed") Then
+					recCount = Split(strStatusBarActual, ":")
+					If trim(recCount(1)) > 0 Then
+						strStatusBarActual = "Document Exist"
+					Else
+						strStatusBarActual = "Document not Exist"
+					End If
+				Else If InStr (strStatusBarActual, "No table entries found for specified key") Then
+					strStatusBarActual = "Document not Exist"
+				Else If InStr (strStatusBarActual, "No data present in the given range") Then
+					strStatusBarActual = "Document not Exist"
+				Else If InStr (strStatusBarActual, "is being changed") Then
+					strStatusBarActual = strStatusBarActual
+				Else
+					checkNull = IsNull(strStatusBarActual)
+					If checkNull = False Then
+					strStatusBarActual = "Document Exist"
+					End If
+				End If
+				End If
+				End If
+				End If
+				Call DataTable_AssignValue(gDatasetFileName, m_sDataTable_OutputSheet , iDataRow, statusBarcoloumn, strStatusBarActual)
+				reportLog micPass, "Get the SapGuiStatusBar : '"&strStatusBarActual&"'.", "The CellData updated successfully."
+			Else
+				strStatusBarActual = "Unable to get the status message"
+				reportLog micFail, "Get the SapGuiStatusBar : '"&strStatusBarActual&"'.", "The SapGuiStatusBar is not specified."
+				Call DataTable_AssignValue(gDatasetFileName, m_sDataTable_OutputSheet , iDataRow, statusBarcoloumn, strStatusBarActual)
+			End If
+		Else
+			strStatusBarActual = "Unable to get the status message"
+			reportLog micFail, "Get the SapGuiStatusBar : '"&strStatusBarActual&"'.", "No SapGuiWindow is existed."
+			Call DataTable_AssignValue(gDatasetFileName, m_sDataTable_OutputSheet , iDataRow, statusBarcoloumn, strStatusBarActual)
+		End If
+	Else
+	reportLog micWarning,"Get the SAPGuiStatusBar : '"&strStatusBarActual&"'.", "Textfield parameter not passed properly."
+	End If
+	Set objstatusBar = Nothing
+	Set objWindow = Nothing
+End Function
+
+'******************************************************************************************
+Public Function CaptureScreenshot(strScreenName,statusMessage)
+	reportLog micPass, "Validate the SapGuiScreen : '"&strScreenName&"' with the details :'"&statusMessage&"'.", "Validaton of SapGuiScreen successful." 
+End Function
+
+'**********************************************************************************
+Public Function DoubleClick()
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		objWindow.SendKey F2
+		reportLog micPass, "Select the TabStripItem '"&guiTabStripItem&"'.", "TabStripItem selected with '"&guiTabStripItem&"'successfully."
+	Else
+		reportLog micFail,"Select the TabStripItem '"&guiTabStripItem&"'.", "No SapGuiWindow is existed."
+	End If
+	If blnObjectError Then
+		Environment.Value("blnFatalError")=True
+	End If
+	If strStatus = "FAIL" Then
+		DoubleClick = strMsg
+		blnMainFailFlag = True
+	Else
+		DoubleClick = True
+	End If
+End Function
+
+'**********************************************************************************
+Public Function VerifyBudgetTableData(strColName,strBudget,blnIsPopUpWindow)
+	Dim objWindow,oDesc,objTable,colValue,tableColCount,strColHeader,Iterator
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set oDesc = Description.Create
+			oDesc("html tag").value = "TABLE"
+			oDesc("name").value = "WebTable"
+			oDesc("text").value = "Lead column.*"
+		Set objTable = objWindow.Page("index:=1").Frame("title:=Budget.*").WebTable(oDesc)
+		If objTable.Exist Then
+			tableColCount = objTable.ColumnCount(1)
+			For Iterator = 1 To tableColCount
+				strColHeader = objTable.GetCellData(1,Iterator)
+				If Instr(1,strColHeader,strColName,vbTextCompare)>=1 Then
+					colValue = Replace(Trim(objTable.GetCellData(2,Iterator)),",","")
+					If CInt(colValue) >= CInt(strBudget) Then
+						reportLog micPass, "Validate Budget Available: '"&colValue&"' is more than Requisition Amount: '"&strBudget&"'.","Validation Successful"
+						Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+						Exit For
+					Else
+						reportLog micFail,"Validate Budget Available: '"&colValue&"' is more than Requisition Amount: '"&strBudget&"'.","Validation not Successful"
+						Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+						Exit For
+					End If
+				End If
+			Next
+		Else
+			reportLog micFail, "Validation of Budget Table.", "The Budget Table is not Present."
+			Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+		End If
+	Else
+		reportLog micFail, "Validation of Budget Table.", "No SapGuiWindow is existed."
+	End If
+	Set objTable = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+Public Function SetSAPGuiRadioButton(RadiobtnAttachedText,componentType,RadiobtnName,blnIsPopUpWindow)
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objRadiobtn = objWindow.SAPGuiRadioButton("attachedtext:="&RadiobtnAttachedText,"guicomponenttype:="&componentType,"name:="&RadiobtnName)
+			objRadiobtn.Set
+		reportLog micPass, "Selection of the Radio Button '"&RadiobtnAttachedText&"'.", "Radio Button selected successfully."
+		Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+	Else
+		reportLog micFail, "Selection of the Radio Button '"&RadiobtnAttachedText&"'.", "No SapGuiWindow is existed."
+		Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+	End If
+	Set objRadiobtn = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+'Function to check the checkbox
+Public Function SetSAPGuiCheckBox(CheckBoxAttachedText,componentType,ChkBoxName,blnIsPopUpWindow)
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objCheckBox = objWindow.SAPGuiCheckBox("attachedtext:="&CheckBoxAttachedText,"guicomponenttype:="&componentType,"name:="&ChkBoxName)
+		objCheckBox.Set"ON"
+		reportLog micPass, "Selection of the Check Box '"&CheckBoxAttachedText&"'.", "Check Box checked successfully."
+		Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+	Else
+		reportLog micFail, "Selection of the Check Box '"&CheckBoxAttachedText&"'.", "No SapGuiWindow is existed."
+		Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+	End If
+	Set objRadiobtn = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+'Function to enter the text in GUI Table/Window (Both pop up and window)
+Public Function EntertextGuiTable(TableName,TableType,indexGuiTable,iColName,fromValue,iRow,Value,blnIsPopUpWindow)
+	Dim objwindow,ObjTable
+	If blnIsPopUpWindow Then
+		Set objwindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objwindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objwindow.Exist Then
+		Set ObjTable = objwindow.SAPGuiTable("name:="&TableName,"type:="&TableType,"index:="&indexGuiTable)
+		If ObjTable.Exist Then
+			ObjTable.ActivateCell iRow,fromValue
+			If SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*").SAPGuiGrid("guicomponenttype:=201","title:=ACCOUNT_MR").Exist Then
+				Call ClickButtonIfExist("Cancel   \(F12\)",0,True)
+			End If
+			ObjTable.SetCellData iRow,fromValue,Value
+			reportLog micPass, "EntertextGuiTable '"&Value&"' in '"&iColName&"' field.", "The '"&Value&"' value is entered in '"&iColName&"' field successfully."
+			Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+		Else
+			reportLog micFail, "EntertextGuiTable '"&Value&"' in '"&iColName&"' field.", "The GuiTable is not specified."
+			Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+		End If
+	Else
+		reportLog micFail, "EntertextGuiTable '"&Value&"' in '"&iColName&"' field.", "No SapGuiWindow is existed."
+	End If
+	Set ObjTable = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+Public Function ClickCellGuiGrid_byRowNoandColumnName(iGuiComponent,indexGuiGrid,strRowNo,strColName,blnIsPopUpWindow)
+	Dim objGridGui,Iterator,gridRowCount,sValidationFlag,objWindow
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+		If objGridGui.Exist Then
+			objGridGui.SelectCell strRowNo,strColName
+			objGridGui.ClickCell strRowNo,strColName
+			reportLog micPass, "Click GuiGridColumn : '"&strColName&"'.", "Successfully clicked the GuiGridColumn."
+			Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+		Else
+			reportLog micFail, "Verify the GuiGridColumn : '"&strColName&"'.", "The GuiGridColumn is not specified."
+			Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+		End If
+	Else
+		reportLog micFail, "Verify the GuiGridColumn : '"&strColName&"'.", "No SapGuiWindow is existed."
+	End If
+	Set objGridGui = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+Public Function ActivateCellGuiGrid_byRowNoandColumnName(iGuiComponent,indexGuiGrid,strRowNo,strColName,blnIsPopUpWindow)
+	Dim objGridGui,Iterator,gridRowCount,sValidationFlag,objWindow
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+		If objGridGui.Exist Then
+			objGridGui.SelectCell strRowNo,strColName
+			objGridGui.ActivateCell strRowNo,strColName
+			reportLog micPass, "Click GuiGridColumn : '"&strColName&"'.", "Successfully clicked the GuiGridColumn."
+			Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+		Else
+			reportLog micFail, "Verify the GuiGridColumn : '"&strColName&"'.", "The GuiGridColumn is not specified."
+			Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+		End If
+	Else
+		reportLog micFail, "Verify the GuiGridColumn : '"&strColName&"'.", "No SapGuiWindow is existed."
+	End If
+	Set objGridGui = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+'Function to uncheck the checkbox
+Public Function UncheckSAPGuiCheckBox(CheckBoxAttachedText,componentType,ChkBoxName,blnIsPopUpWindow)
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objCheckBox = objWindow.SAPGuiCheckBox("attachedtext:="&CheckBoxAttachedText,"guicomponenttype:="&componentType,"name:="&ChkBoxName)
+		objCheckBox.Set"OFF"
+		reportLog micPass, "Selection of the Check Box '"&CheckBoxAttachedText&"'.", "Check Box unchecked successfully."
+		Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+	Else
+		reportLog micFail, "Selection of the Check Box '"&CheckBoxAttachedText&"'.", "No SapGuiWindow is existed."
+		Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+	End If
+	Set objRadiobtn = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+'Function to capture row count
+Public Function CaptureRowCountOfGuiGrid(iGuiComponent,indexGuiGrid,iColName)
+	If blnIsPopUpWindow Then
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")    
+	Else
+		Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")                
+	End If
+	If  objWindow.Exist Then
+		Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+		If objGridGui.Exist Then
+			strRowValue = objGridGui.RowCount
+			If Instr(iColName,"Message text") > 0 Then
+				DocNo = Split(strRowValue,"-")
+				strRowValue1 = Trim(DocNo(1))
+				strRowValue = strRowValue1
+			End If
+		Else
+			reportLog micFail, "Verify the GuiGridColumn : '"&strColName&"'.", "The GuiGridColumn is not specified."
+			Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+		End If
+	Else
+		reportLog micFail, "Verify the GuiGridColumn : '"&strColName&"'.", "No SapGuiWindow is existed."
+	End If
+	CaptureRowCountOfGuiGrid = strRowValue
+End Function
+
+'**********************************************************************************
+'Function to capture the column values of GUI grid 
+Public Function CaptureCellDataSapGuiGrid(iGuiComponent,indexGuiGrid,iRow,iColName)
+	If blnIsPopUpWindow Then
+		Set objWindow=SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+		Set objWindow=SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+		Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+		If objGridGui.Exist Then
+			strRowValue=objGridGui.GetCellData(iRow,iColName)
+			If strRowValue <> "" Then
+				reportLog micPass, "Get the value from GuiGridCellData '"&iColName&"'.", "The GuiGridCellData '"&strRowValue&"' is captured successfully."
+			Else
+				reportLog micFail,"Get the value from GuiGridCellData '"&iColName&"'.", "The GuiGridCellData '"&strRowValue&"' is not captured or has blank value."
+			End If
+		Else
+			reportLog micFail,"Get the value from GuiGridCellData '"&iColName&"'.", "The GuiGridCellData is not specified."
+		End If
+	Else
+	        reportLog micFail,"Get the value from GuiGridCellData '"&iColName&"'.", "No SapGuiWindow is existed."
+	End If
+	CaptureCellDataSapGuiGrid = strRowValue
+End Function
+
+'**********************************************************************************
+'Function to validate the text box value in SAP with out replacing the blank space (" ")
+Public Function ValidateSAPTextBoxValue(textboxAttachedText,textBoxName,textboxIndex,textboxValue,blnIsPopUpWindow)
+	Dim objTextbox,strTextBoxActual,objWindow
+	If textboxAttachedText <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			objWindow.Activate
+			Set objTextbox = objWindow.SAPGuiEdit("attachedtext:="&textboxAttachedText,"name:="&textBoxName,"index:="&textboxIndex)
+			If objTextbox.Exist Then
+				strTextBoxActual = objTextbox.GetROProperty("value")
+				If  textboxValue = strTextBoxActual Then
+					reportLog micPass, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual&"' with expected result '"&textboxValue&"'.", "Validaton of SapGuiTextBox successful."
+					Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+				Else
+					reportLog micFail, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual&"' with expected result '"&textboxValue&"'.", "The actual value of SapGuiTextBox is not matched with expected value."
+					Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+				End If
+			Else
+				reportLog micFail, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "The Textbox is not specified."
+				Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+			End If
+		Else
+			reportLog micFail, "Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual&"' with expected result '"&textboxValue&"'.", "No SapGuiWindow is existed."
+			'reportLog micFail, "SAPGuiWindow is not exist.", "No SAPGuiWindow is existed."
+		End If
+	Else
+		reportLog micWarning,"Validate the SapGuiTextBox : '"&textboxAttachedText&"' as value '"&strTextBoxActual_Value&"' with expected result '"&textboxValue&"'.", "Textfield parameter not passed properly."
+		Call Capture_Screenshot(Nothing,"Warning", sPath_Screenshot)
+	End If
+	Set objTextbox = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+'Function to validate the negative scenario
+Public Function Validation_NegativePayLoad(statusBarcoloumn,m_sDataTable_OutputSheet)
+	Call VerifyStatusBarMSG("sbar",0,"Rows displayed: 0",False)    
+	Call ClickButtonIfExist("Exit   \(Shift\+F3\)",0,False)
+	strStatusBarActual = "FAIL"
+	Call DataTable_AssignValue(gDatasetFileName, m_sDataTable_OutputSheet , iDataRow, statusBarcoloumn, strStatusBarActual)	
+End Function
+
+'**********************************************************************************
+'Function to update the status when unable to get the status message in SAP
+Public Function Validation_NoStatusMSGFromSAP(statusBarcoloumn,m_sDataTable_OutputSheet)
+	strStatusBarActual = "FAIL"
+	Call DataTable_AssignValue(gDatasetFileName, m_sDataTable_OutputSheet , iDataRow, statusBarcoloumn, strStatusBarActual)	
+End Function
+
+'**********************************************************************************
+'Function to add 0 for sepefic Length
+Public Function ConvertToSpecificLength(ByRef value, ByRef lengthVal)
+	For i = 1 To lengthVal
+		If Len(value) < lengthVal Then
+			value = "0"&value
+		Else
+			Exit For
+		End If        
+	Next
+	ConvertToSpecificLength = value    
+End Function
+
+'**********************************************************************************
+' Function to conevrt numeric value to alphabetic value
+Public Function ReturnCharForNumeric(ByRef num)
+	Select Case num
+	Case "0"
+	            ReturnCharForNumeric = "{"
+	Case "1"
+	            ReturnCharForNumeric = "A"
+	Case "2"
+	            ReturnCharForNumeric = "B"
+	Case "3"
+	            ReturnCharForNumeric = "C"
+	Case "4"
+	            ReturnCharForNumeric = "D"
+	Case "5"
+	            ReturnCharForNumeric = "E"
+	Case "6"
+	            ReturnCharForNumeric = "F"
+	Case "7"
+	            ReturnCharForNumeric = "G"
+	Case "8"
+	            ReturnCharForNumeric = "H"
+	Case "9"
+	            ReturnCharForNumeric = "I"
+	End Select
+End Function
+
+'**********************************************************************************
+'Function to convert last digit of numeric value to alphabetic value
+Public Function ConvertAmount(ByRef amount)
+	Dim amount1,amount2,amount3,amountSplit,amountUpd
+	amount1 = int(amount)
+	amountSplit = split(amount,".")
+	amount2 = ConvertToSpecificLength(amount1&amountSplit(1),15)
+	amount3 = mid(amount2,Len(amount2),1)
+	amountUpd = mid(amount2,1,Len(amount2)-1)&ReturnCharForNumeric(amount3)
+	ConvertAmount = amountUpd
+End Function
+
+'**********************************************************************************
+'Function to validate negative scenario for outbound
+Public Function Negative_OutBoundScenario(statusBarcoloumn,m_sDataTable_OutputSheet)
+	Call DataTable_AssignValue(gDatasetFileName, m_sDataTable_OutputSheet , "", "SAP_VALIDATION", "Document Does Not Exist")
+	strStatusBarActual = "FAIL"
+	Call DataTable_AssignValue(gDatasetFileName, m_sDataTable_OutputSheet , iDataRow, statusBarcoloumn, strStatusBarActual)    	    
+End Function
+
+'**********************************************************************************
+'Function to Click the search option in SAP text box
+Public Function OpenPossibleEntriesofSAPGuiEdit(iGuiComponent,indexGuiGrid,TextName,blnIsPopUpWindow)
+	Dim objGuiEdit,sValidationFlag,objWindow
+	If blnIsPopUpWindow Then
+	Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+	Else
+	Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+	End If
+	If objWindow.Exist Then
+	Set objGuiEdit = objWindow.SAPGuiEdit("guicomponenttype:="&iGuiComponent,"name:="&TextName,"index:="&indexGuiGrid)
+	If objGuiEdit.Exist Then
+	            objGuiEdit.OpenPossibleEntries
+	            reportLog micPass, "Click Search option in SapGuiTextbox : '"&TextName&"'.", "Successfully clicked the Search option."
+	Else
+	            reportLog micFail, "Click Search option in SapGuiTextbox : '"&TextName&"'.", "The SapGuiTextbox is not specified."
+	End If
+	Else
+	        reportLog micFail, "Click Search option in SapGuiTextbox : '"&TextName&"'.", "No SapGuiWindow is existed."
+	End If
+	Set objGuiEdit = Nothing
+	Set objWindow = Nothing
+End Function
+
+'**********************************************************************************
+'Function to Activate Cell of GuiTable
+Public Function ActivateCellGuiTable_byRowNoandColumnName(iGuiComponent,TblName,indexGuiTbl,strRowNo,strColName,blnIsPopUpWindow)
+	Dim objGuiTbl,Iterator,RowCount,sValidationFlag,objWindow
+	If strColName <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objGuiTbl = objWindow.SAPGuiTable("guicomponenttype:="&iGuiComponent,"name:="&TblName,"index:="&indexGuiTbl)
+			If objGuiTbl.Exist Then
+				objGuiTbl.SelectCell strRowNo,strColName
+				objGuiTbl.ActivateCell strRowNo,strColName
+				reportLog micPass, "ActivateItem '"&strColName&"' in SapGuiTable.", "The Item '"&strColName&"' activated successfully."
+				Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+			Else
+				reportLog micFail,"ActivateItem '"&strColName&"' in SapGuiTable.", "The Item '"&strColName&" is not specified."
+				Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+			End If
+		Else
+			reportLog micFail,"ActivateItem '"&strColName&"' in SapGuiTable.", "No SapGuiWindow is existed."
+		End If
+	Else
+		reportLog micWarning, "ActivateItem '"&strColName&"' in SapGuiTable .", "ActiveItem parameter for SapGuiTable not passed properly."
+	End If
+	Set objGuiTbl = Nothing
+	Set objWindow = Nothing
+End  Function
+
+'**********************************************************************************
+
+
+
+
+
+
+Public Function VerifyColumnGuiGridTest(strColumnName,colValueExpected,colValueName,iGuiComponent,indexGuiGrid,Iterator,blnIsPopUpWindow)
+	Dim objGridGui,gridRowCount,sValidationFlag,colValueTotal,colValue,objWindow,colValueActual,varDate
+	If strColumnName <> "" Then
+		If blnIsPopUpWindow Then
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+		Else
+			Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+		End If
+		If objWindow.Exist Then
+			Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:="&iGuiComponent,"title:=.*","index:="&indexGuiGrid)
+			If objGridGui.Exist Then
+				colValueTotal = objGridGui.GetCellData(Iterator,strColumnName)
+				If Instr(1,UCASE(colValueTotal),colValueExpected,vbTextCompare)>=1 Then
+					reportLog micPass,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "Validaton of GuiGridColumn successfully."
+					Call Capture_Screenshot(Nothing,"Passed", sPath_Screenshot)
+				Else
+					reportLog micFail,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The GuiGridColumn value is not matched with expected value."
+					Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+				End If
+			Else
+			reportLog micFail,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The GuiGridColumn is not specified."
+			Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+			End If
+		Else
+			reportLog micFail,  "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "No SAPGuiWindow is existed."
+		End If
+	Else
+		reportLog micFail, "Validation of GuiGridColumn : '"&strColumnName&"' value as '"&colValueTotal&"' with expected result '"&colValueExpected&"'.", "The actual value is not passed properly."
+		Call Capture_Screenshot(Nothing,"Failed", sPath_Screenshot)
+	End If
+	Set objGridGui = Nothing
+	Set objWindow = Nothing
+End Function
+'***********************************************************************************************************
+Public Function ActivateItemInSAPGuiTree(iTreeComponentType, treeIndex, itemText)
+    Dim objWindow, objTree, ObjectTree, ObjKeyValues, iNodeCount, i, fullKey, nodeText
+
+    ' Get SAP main window
+    Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                        .SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+
+    ' Get tree object
+    Set objTree = objWindow.SAPGuiTree("guicomponenttype:=" & iTreeComponentType, "name:=shel.*", "index:=" & treeIndex)
+
+    ' Get runtime object and all node keys
+    Set ObjectTree   = objTree.Object
+    Set ObjKeyValues = ObjectTree.GetAllNodeKeys
+    iNodeCount       = ObjKeyValues.Count
+
+    ' Loop through all nodes
+    For i = 0 To iNodeCount - 1
+        fullKey = ObjKeyValues.Item(i)
+        nodeText = ObjectTree.GetNodeTextByKey(fullKey)
+
+        If InStr(1, nodeText, itemText, vbTextCompare) > 0 Then
+            ObjectTree.SelectNode fullKey
+            ObjectTree.DoubleClickNode fullKey
+            Exit For
+        End If
+    Next
+
+    ' Cleanup
+    Set ObjKeyValues = Nothing
+    Set ObjectTree   = Nothing
+    Set objTree      = Nothing
+    Set objWindow    = Nothing
+End Function
+'************************************************************************************************************
+Public Function IsItemTextPresentInSAPGuiTree(iTreeComponentType, treeIndex, itemText)
+    Dim objWindow, objTree, ObjectTree
+    Dim ObjKeyValues, iNodeCount, i
+    Dim fullKey, nodeText
+
+    IsItemTextPresentInSAPGuiTree = False  ' Default return value
+
+    ' Get SAP main window
+    Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                        .SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+
+    ' Get tree object
+    Set objTree = objWindow.SAPGuiTree("guicomponenttype:=" & iTreeComponentType, "name:=shel.*", "index:=" & treeIndex)
+
+    ' Get runtime object and all node keys
+    Set ObjectTree   = objTree.Object
+    Set ObjKeyValues = ObjectTree.GetAllNodeKeys
+    iNodeCount       = ObjKeyValues.Count
+
+    ' Loop through all nodes
+    For i = 0 To iNodeCount - 1
+        fullKey  = ObjKeyValues.Item(i)
+        nodeText = ObjectTree.GetNodeTextByKey(fullKey)
+
+        If InStr(1, nodeText, itemText, vbTextCompare) > 0 Then
+            IsItemTextPresentInSAPGuiTree = True
+            Exit For
+        End If
+    Next
+
+    ' Cleanup
+    Set ObjKeyValues = Nothing
+    Set ObjectTree   = Nothing
+    Set objTree      = Nothing
+    Set objWindow    = Nothing
+End Function
+'************************************************************************************************************
+Public Function SetTextboxWithName(textBoxAttachedText, textboxIndex, textboxValue, blnIsPopUpWindow, sapEditName)
+    Dim objTextbox, objWindow
+
+    If textboxValue <> "" Then
+        ' Identify the correct SAP window
+        If blnIsPopUpWindow Then
+            Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                            .SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+        Else
+            Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                            .SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+        End If
+
+        ' Check if window exists
+        If objWindow.Exist Then
+            ' Add name along with attachedtext and index
+            Set objTextbox = objWindow.SAPGuiEdit("attachedtext:=" & textBoxAttachedText, _
+                                                  "index:=" & textboxIndex, _
+                                                  "name:=" & sapEditName)
+
+            ' Validate textbox existence
+            If objTextbox.Exist Then
+                objTextbox.Set textboxValue
+                reportLog micPass, "Set the Textfield '" & textBoxAttachedText & "'.", _
+                          "Textfield set with '" & textboxValue & "' successfully."
+            Else
+                reportLog micFail, "Set the Textfield '" & textBoxAttachedText & "'.", _
+                          "The Textbox is not specified."
+            End If
+        Else
+            reportLog micFail, "Set the Textfield '" & textBoxAttachedText & "'.", _
+                      "No SapGuiWindow exists."
+        End If
+    Else
+        reportLog micWarning, "Set the Textfield '" & textBoxAttachedText & "'.", _
+                  "Textbox value parameter not passed properly."
+    End If
+
+    ' Cleanup
+    Set objTextbox = Nothing
+    Set objWindow = Nothing
+End Function
+'************************************************************************************************************
+
+'***************************************************************
+' Function   : VerifySAPButtonExists
+' Purpose    : Check if a SAP GUI Button exists by tooltip/name and index.
+' Params     : tooltipOrButtonName - Button tooltip or name (String)
+'              buttonIndex         - Index of the button (Integer)
+'              blnIsPopUpWindow    - True for modal popup; False for main window (Boolean)
+' Returns    : Boolean - True if the button exists, False otherwise
+'***************************************************************
+Public Function VerifySAPButtonExists(tooltipOrButtonName, buttonIndex, blnIsPopUpWindow)
+    Dim objButton, objWindow, existsFlag
+    existsFlag = False
+
+    If tooltipOrButtonName <> "" Then
+        If blnIsPopUpWindow Then
+            Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                            .SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+        Else
+            Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                            .SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+        End If
+
+        If objWindow.Exist(5) Then
+            Set objButton = objWindow.SAPGuiButton("tooltip:=" & tooltipOrButtonName, "index:=" & buttonIndex)
+            If objButton.Exist(2) Then
+                existsFlag = True
+            End If
+        End If
+    End If
+
+    Set objButton = Nothing
+    Set objWindow = Nothing
+    VerifySAPButtonExists = existsFlag
+End Function
+'**********************************************************************************************************
+Public Function SelectColumnSAPGUIGrid(iGuiComponent, indexGuiGrid, iColName)
+    Dim objWindow, objGridGui
+
+    ' Check if popup or main window
+    If blnIsPopUpWindow Then
+        Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                        .SAPGuiWindow("guicomponenttype:=22","type:=GuiModalWindow","name:=wnd.*")
+    Else
+        Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*") _
+                        .SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+    End If
+
+    ' Validate window existence
+    If objWindow.Exist Then
+        ' Get the grid object
+        Set objGridGui = objWindow.SAPGuiGrid("guicomponenttype:=" & iGuiComponent, "title:=.*", "index:=" & indexGuiGrid)
+
+        If objGridGui.Exist Then
+            ' Perform column selection
+            objGridGui.SelectColumn iColName
+
+            reportLog micPass, "Select Column '" & iColName & "'", _
+                     "Column '" & iColName & "' selected successfully in SAP GUI Grid."
+        Else
+            reportLog micFail, "Select Column '" & iColName & "'", _
+                     "SAP GUI Grid not found for component type '" & iGuiComponent & "' and index '" & indexGuiGrid & "'."
+        End If
+    Else
+        reportLog micFail, "Select Column '" & iColName & "'", _
+                 "No SAP GUI Window exists to perform column selection."
+    End If
+
+    SelectColumnSAPGUIGrid = objGridGui.Exist
+End Function
+'*******************************************************************************************************
+Public Function GetROPropertySAPComboBox(iGuiComponent, indexGuiGrid, SAPattachedText, SAPName, ROPropertyValue)
+    Dim objWindow, objComboBox, strPropertyValue
+    
+        Set objWindow = SAPGuiSession("guicomponenttype:=12","type:=GuiSession","name:=ses.*").SAPGuiWindow("guicomponenttype:=21","type:=GuiMainWindow","name:=wnd.*")
+  
+    If objWindow.Exist Then
+        Set objComboBox = objWindow.SAPGuiComboBox("guicomponenttype:=" & iGuiComponent, "index:=" & indexGuiGrid, "attachedtext:=" & SAPattachedText, "name:=" & SAPName)
+
+        If objComboBox.Exist Then
+            strPropertyValue = objComboBox.GetROProperty(ROPropertyValue)
+
+            If strPropertyValue <> "" Then
+                reportLog micPass, "Get ROProperty '" & ROPropertyValue & "' from SAPGuiComboBox.", "The ROProperty value '" & strPropertyValue & "' is captured successfully."
+            Else
+                reportLog micFail, "Get ROProperty '" & ROPropertyValue & "' from SAPGuiComboBox.","The ROProperty value is blank or not captured."
+            End If
+        Else
+            reportLog micFail, "Get ROProperty '" & ROPropertyValue & "' from SAPGuiComboBox.", "The SAPGuiComboBox is not found."
+        End If
+    Else
+        reportLog micFail, "Get ROProperty '" & ROPropertyValue & "' from SAPGuiComboBox.", "No SAPGuiWindow exists."
+    End If
+    
+    GetROPropertySAPComboBox = strPropertyValue
+End Function
+'********************************************************************************************************
+
+'*********************************************************************************************************************

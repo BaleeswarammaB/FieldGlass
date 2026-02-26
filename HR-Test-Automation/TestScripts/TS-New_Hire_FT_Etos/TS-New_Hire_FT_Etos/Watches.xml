@@ -1,0 +1,8 @@
+﻿<Properties>
+  <WatchEntry0 value="WaitUntilElementExist(obj)" />
+  <WatchEntry1 value="mailId" />
+  <WatchEntry2 value="DataTable.Value(&quot;BIRTH_DATE&quot;, &quot;Main_Sheet&quot;)" />
+  <WatchEntry3 value="DataTable.Value(&quot;REQUISITION_ID&quot;, &quot;Main_Sheet&quot;)" />
+  <WatchEntry4 value="DataTable.Value(&quot;COMPANY_UNIT&quot;, &quot;Main_Sheet&quot;)" />
+  <WatchEntry5 value="Environment(&quot;Store&quot;)" />
+</Properties>
